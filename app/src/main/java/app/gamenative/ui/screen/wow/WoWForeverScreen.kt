@@ -447,7 +447,8 @@ fun WoWForeverScreen(
         }
     }
 
-    val canPlay = !isLaunching && !isUpdating && !files.needsInstall && !files.isWrongGame
+    // A settings restore or UI reset swaps WTF, which the launch writes Config.wtf into.
+    val canPlay = !isLaunching && !isUpdating && !settingsBusy && !files.needsInstall && !files.isWrongGame
 
     val view = LocalView.current
     DisposableEffect(isUpdating) {
@@ -964,9 +965,9 @@ fun WoWForeverScreen(
             title = "Reset UI",
             text = "Blizzard's fix for a broken or missing UI, missing action bars, or add-on errors: the Cache, " +
                 "Interface and WTF folders in $FLAVOR_DIR are renamed to CacheOld, InterfaceOld and WTFOld.\n\n" +
-                "WoW then starts without add-ons and with default settings, keybindings and macros. Nothing is " +
-                "deleted: rename a folder back to restore it, or copy single add-ons or SavedVariables from it. " +
-                "Folders left by an earlier reset are replaced.\n\n" +
+                "WoW then starts without add-ons and with default settings, keybindings and macros. Your folders " +
+                "aren't deleted: rename one back to restore it, or copy single add-ons or SavedVariables out of it. " +
+                "Old folders left by an earlier reset are replaced.\n\n" +
                 "Tip: Back up settings first, so you can restore them in one tap.",
             confirmLabel = "RESET UI",
             onConfirm = {
