@@ -167,7 +167,64 @@ tools/fetch_components.sh           # Wine/Proton, DXVK and Turnip archives (~13
 
 Release builds are signed with `app/keystores/keystore.properties` when it exists (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`). Otherwise they fall back to the debug key. Builds signed with different keys can't update each other, so switching between them means uninstalling first.
 
-`fetch_components.sh` downloads the three runtime archives from this repo's `components-v1` release and checks them against `tools/components.sha256`. If you already have them, pass a folder instead: `tools/fetch_components.sh /path/to/components`.
+`fetch_components.sh` downloads the four runtime archives and checks them against `tools/components.sha256`. Three come from the original project's `components-v1` release, and the Adreno 8xx driver from [arusiasotto/wow-forever-a840](https://github.com/arusiasotto/wow-forever-a840). If you already have them, pass a folder instead: `tools/fetch_components.sh /path/to/components`.
+
+### Publishing a release (maintainers)
+
+The **Release** workflow (`.github/workflows/release.yml`) builds and signs the APKs this repository publishes, never on a personal machine. Before it starts installation, the in-app updater checks this repository's latest release and verifies the downloaded APK's package name, SHA-256 and signing certificate. Keep the release key to sign every future update.
+
+**One-time setup, on your own computer.** The key and its passwords never go in the repo, an issue, a chat or a commit.
+
+1. Install a JDK, which provides `keytool`, and create the release key:
+
+   ```bash
+   keytool -genkeypair -v -storetype JKS -keystore wowforever-release.jks -alias wowforever \
+       -keyalg RSA -keysize 4096 -validity 10000
+   ```
+
+   - `-storetype JKS` matters: a modern JDK otherwise makes a PKCS12 store, which ignores a separate key password.
+   - Use long, randomly generated, letters-and-digits-only passwords for the store and the key. The workflow writes them into a Java properties file, which changes characters such as `\`.
+   - Fill in the name fields however you like. They're printed in the certificate but aren't secret.
+   - `keytool` may warn that JKS is a proprietary format. That's expected.
+2. Base64-encode the keystore for GitHub. On macOS, `base64 -i wowforever-release.jks | pbcopy` copies it to the clipboard; on Linux, run `base64 -w0 wowforever-release.jks`.
+3. On GitHub, open the repo's **Settings → Secrets and variables → Actions** and add four repository secrets:
+
+   | Secret | Value |
+   | :--- | :--- |
+   | `RELEASE_KEYSTORE_BASE64` | the base64 text from step 2 |
+   | `RELEASE_STORE_PASSWORD` | the store password |
+   | `RELEASE_KEY_ALIAS` | `wowforever` (the `-alias` above) |
+   | `RELEASE_KEY_PASSWORD` | the key password |
+
+4. Back up `wowforever-release.jks` and both passwords somewhere safe, such as a password manager. Losing them means no one can ever update their install again. Everyone would have to uninstall, which also forgets their saved login.
+5. GitHub disables Actions on new forks. If the **Actions** tab asks, enable workflows for this repository.
+
+**Each release:**
+
+1. Set `versionCode` (one higher) and `versionName` in `app/build.gradle.kts`, and merge to `main`.
+2. Open **Actions → Release → Run workflow** and fill in:
+   - **branch:** `main`
+   - **tag:** `v` plus the versionName, e.g. `v2.5.0`. The workflow checks they match.
+   - **title:** optional.
+   - **notes:** Markdown; the app shows them in its update dialog.
+3. Leave **Pre-release** ticked until you've tested the APK on a device. The in-app updater and the README's latest-release link skip pre-releases.
+   - Once testing passes, edit the existing release on GitHub: clear **Pre-release** and set it as the latest release.
+   - From a checkout of this fork the equivalent is `gh release edit v2.5.0 --prerelease=false --latest`, with your tag.
+   - Don't run the workflow again for the same tag: publishing fails because the release already exists. Editing it also keeps the exact APK you tested.
+4. The workflow takes about 10 minutes:
+   - it fetches and checks the runtime components;
+   - it builds the browser-login helper from source;
+   - it builds and signs the APK, then confirms it isn't debug-signed;
+   - it deletes the key from the runner and attests the build's provenance;
+   - it publishes `WoW-Forever.apk`.
+
+**How the release workflow protects the signing key:**
+- It only runs when started by hand. Run it from `main`, and give write access to the repository only to maintainers you trust: anyone with write access can reach the signing secrets through Actions.
+- Its actions are pinned to commit SHAs, and it removes the signing files from the runner after the build.
+- GitHub tries to redact configured secrets from logs, but that's best effort. Keep secret values out of workflow output.
+- Keep the keystore outside the checkout. Git ignores new `*.jks` files and `app/keystores/` in ordinary staging, but that can be overridden.
+
+Installing this fork's build over the original project's app fails, because the signing keys differ. Uninstall the original first.
 
 ---
 
