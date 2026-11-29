@@ -167,7 +167,58 @@ tools/fetch_components.sh           # Wine/Proton, DXVK and Turnip archives (~13
 
 Release builds are signed with `app/keystores/keystore.properties` when it exists (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`). Otherwise they fall back to the debug key. Builds signed with different keys can't update each other, so switching between them means uninstalling first.
 
-`fetch_components.sh` downloads the three runtime archives from this repo's `components-v1` release and checks them against `tools/components.sha256`. If you already have them, pass a folder instead: `tools/fetch_components.sh /path/to/components`.
+`fetch_components.sh` downloads the four runtime archives and checks them against `tools/components.sha256`. Three come from the original project's `components-v1` release, and the Adreno 8xx driver from [arusiasotto/wow-forever-a840](https://github.com/arusiasotto/wow-forever-a840). If you already have them, pass a folder instead: `tools/fetch_components.sh /path/to/components`.
+
+### Publishing a release (maintainers)
+
+Releases are built and signed by the **Release** workflow (`.github/workflows/release.yml`), never on a personal machine. The in-app updater only offers this repository's releases signed with the same key as the installed app, so the key is set up once and kept for good.
+
+**One-time setup, on your own computer.** The key and its passwords never go in the repo, an issue, a chat or a commit.
+
+1. Install a JDK, which provides `keytool`, and create the release key:
+
+   ```bash
+   keytool -genkeypair -v -keystore wowforever-release.jks -alias wowforever \
+       -keyalg RSA -keysize 4096 -validity 10000
+   ```
+
+   Pick a strong store password and key password, and fill in the name fields however you like. They're printed in the certificate but aren't secret.
+2. Base64-encode the keystore for GitHub. On macOS, `base64 -i wowforever-release.jks | pbcopy` copies it to the clipboard; on Linux, run `base64 -w0 wowforever-release.jks`.
+3. On GitHub, open the repo's **Settings → Secrets and variables → Actions** and add four repository secrets:
+
+   | Secret | Value |
+   | :--- | :--- |
+   | `RELEASE_KEYSTORE_BASE64` | the base64 text from step 2 |
+   | `RELEASE_STORE_PASSWORD` | the store password |
+   | `RELEASE_KEY_ALIAS` | `wowforever` (the `-alias` above) |
+   | `RELEASE_KEY_PASSWORD` | the key password |
+
+4. Back up `wowforever-release.jks` and both passwords somewhere safe, such as a password manager. Losing them means no one can ever update their install again. Everyone would have to uninstall, which also forgets their saved login.
+5. GitHub disables Actions on new forks. If the **Actions** tab asks, enable workflows for this repository.
+
+**Each release:**
+
+1. Set `versionCode` (one higher) and `versionName` in `app/build.gradle.kts`, and merge to `main`.
+2. Open **Actions → Release → Run workflow** and fill in:
+   - **branch:** `main`
+   - **tag:** `v` plus the versionName, e.g. `v2.5.0`. The workflow checks they match.
+   - **title:** optional.
+   - **notes:** Markdown; the app shows them in its update dialog.
+3. Leave **Pre-release** ticked for a build that hasn't been tried on a device yet. The in-app updater ignores pre-releases, and the README's "latest release" link skips them. Untick it, or run the workflow again, for a release everyone should get.
+4. The workflow takes about 10 minutes:
+   - it fetches and checks the runtime components;
+   - it builds the browser-login helper from source;
+   - it builds and signs the APK, then confirms it isn't debug-signed;
+   - it deletes the key from the runner and attests the build's provenance;
+   - it publishes `WoW-Forever.apk`.
+
+**Why this is safe in a public repo:**
+- GitHub masks secrets in logs and never passes them to workflows run from fork pull requests.
+- The workflow only runs when someone with write access starts it.
+- Its actions are pinned to exact commits.
+- `.gitignore` blocks `*.jks` and `app/keystores/*`.
+
+Installing this fork's build over the original project's app fails, because the signing keys differ. Uninstall the original first.
 
 ---
 
