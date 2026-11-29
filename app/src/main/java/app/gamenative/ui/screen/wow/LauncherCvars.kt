@@ -1,0 +1,178 @@
+package app.gamenative.ui.screen.wow
+
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.util.TreeMap
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * Config.wtf settings (CVars) that the launcher's own options manage, on top of the ones [ensureGameConfig] forces on
+ * every launch. The launcher keeps a record of what it wrote, so turning an option off undoes only its own values: one
+ * the player has since changed in-game is theirs and stays.
+ */
+internal data class LauncherCvars(
+    /** Values of the options that are on, written on every launch. */
+    val forced: Map<String, String> = emptyMap(),
+    /**
+     * Keys of the options that are off, each with the value it goes back to, or null to remove the line so WoW uses
+     * its own default. Only done where Config.wtf still holds what the launcher wrote.
+     */
+    val released: Map<String, String?> = emptyMap(),
+    /** The UI scale for the game's screen shape, written unless the player has picked their own. */
+    val uiScale: String? = null,
+    /** What the launcher wrote on earlier launches: the record [ensureGameConfig] returned last time. */
+    val written: Map<String, String> = emptyMap(),
+)
+
+/** Edits to Config.wtf (a value to write, or null to remove the line) and the new record of what the launcher wrote. */
+internal data class CvarPlan(val edits: Map<String, String?>, val written: Map<String, String>)
+
+/** Works out the launcher's edits to a Config.wtf whose settings are [current], with values unquoted. */
+internal fun planLauncherCvars(current: Map<String, String>, cvars: LauncherCvars): CvarPlan {
+    val config = caseInsensitive(current)
+    val written = caseInsensitive(cvars.written)
+    val edits = linkedMapOf<String, String?>()
+    cvars.released.forEach { (key, restore) ->
+        val mine = written.remove(key) ?: return@forEach
+        if (sameCvarValue(config[key], mine)) edits[key] = restore
+    }
+    cvars.forced.forEach { (key, value) ->
+        edits[key] = value
+        written[key] = value
+    }
+    cvars.uiScale?.let { scale ->
+        val now = config[UI_SCALE]
+        val mine = written[UI_SCALE]
+        if (now == null || (mine != null && sameCvarValue(now, mine))) {
+            // uiScale only applies while useUiScale is on; the two are set together, like WoW's own slider does.
+            edits[USE_UI_SCALE] = "1"
+            edits[UI_SCALE] = scale
+            written[UI_SCALE] = scale
+        } else {
+            // The player picked a scale in-game, so it's theirs from now on.
+            written.remove(UI_SCALE)
+        }
+    }
+    return CvarPlan(edits, LinkedHashMap(written))
+}
+
+/** Config.wtf's settings by name (any case), without the quotes around their values. A later line wins, as in WoW. */
+internal fun readCvars(lines: List<String>): Map<String, String> {
+    val cvars = TreeMap<String, String>(String.CASE_INSENSITIVE_ORDER)
+    lines.forEach { line ->
+        val parts = line.trim().split(WHITESPACE, limit = 3)
+        if (parts.size == 3 && parts[0].equals("SET", ignoreCase = true)) cvars[parts[1]] = parts[2].trim().removeSurrounding("\"")
+    }
+    return cvars
+}
+
+/** The setting a Config.wtf line sets, or null for any other line. */
+internal fun cvarName(line: String): String? {
+    val parts = line.trim().split(WHITESPACE, limit = 3)
+    return parts.takeIf { it.size >= 2 && it[0].equals("SET", ignoreCase = true) }?.get(1)
+}
+
+/** Whether two values are the same setting. WoW may write a number back with float noise, e.g. "0.80000001192093". */
+internal fun sameCvarValue(a: String?, b: String?): Boolean {
+    if (a == null || b == null) return a == b
+    val x = a.toDoubleOrNull()
+    val y = b.toDoubleOrNull()
+    return if (x != null && y != null) abs(x - y) < 0.001 else a.equals(b, ignoreCase = true)
+}
+
+/** [value] the way it goes into Config.wtf: at most three decimals and no trailing zeros, e.g. "0.8", "0.833", "1". */
+internal fun cvarNumber(value: Double): String =
+    BigDecimal(value).setScale(3, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+
+/**
+ * The UI scale for a game screen of [screenSize] ("WxH"). WoW lays its UI out on a screen 768 units tall at scale 1,
+ * so on a near-square screen like a Fold's inner one (1012x912 at 720p) it's only about 850 units wide, and the action
+ * bars, chat and quest tracker crowd each other. A smaller scale gives the UI more room; a 21:9 screen has plenty.
+ */
+internal fun defaultUiScale(screenSize: String): String? {
+    val (width, height) = screenSize.split("x").mapNotNull { it.trim().toIntOrNull() }.takeIf { it.size == 2 } ?: return null
+    if (width <= 0 || height <= 0) return null
+    val aspect = max(width, height).toDouble() / min(width, height)
+    val scale = when {
+        aspect < 1.3 -> 0.8
+        aspect <= 2.0 -> 0.9
+        else -> 1.0
+    }
+    return cvarNumber(max(scale, MIN_UI_SCALE))
+}
+
+/** Sharp UI's window budget, and the RenderScale that keeps the 3D world at the budget the player chose. */
+internal data class SharpUiBudget(val window: RenderResolution, val renderScale: String)
+
+/**
+ * With Sharp UI, the game window is sized from the next larger budget than [chosen] (720p to 900p, 900p to 1080p), so
+ * text and the UI are drawn with more pixels. RenderScale keeps the 3D world at [chosen]'s height, and FSR 1 upscales
+ * it to the window. Null when there's no larger budget up to [limit], which leaves Sharp UI nothing to do.
+ */
+internal fun sharpUiBudget(chosen: RenderResolution, limit: RenderResolution): SharpUiBudget? {
+    val window = RenderResolution.entries.getOrNull(chosen.ordinal + 1)?.takeIf { it.ordinal <= limit.ordinal } ?: return null
+    return SharpUiBudget(window, cvarNumber(budgetHeight(chosen).toDouble() / budgetHeight(window)))
+}
+
+/**
+ * The launcher's CVars for one launch: Sharp UI's [sharpUiRenderScale] (null while it's off or has nothing to do), the
+ * Battery saver preset, the [screenshotQuality] picked in the Storage panel (null to leave it) and the UI scale for
+ * [screenSize]. [written] is the record from the last launch.
+ */
+internal fun launcherCvars(
+    screenSize: String,
+    sharpUiRenderScale: String?,
+    batterySaver: Boolean,
+    screenshotQuality: Int?,
+    written: Map<String, String>,
+): LauncherCvars {
+    val forced = linkedMapOf<String, String>()
+    val released = linkedMapOf<String, String?>()
+    if (sharpUiRenderScale != null) {
+        forced["RenderScale"] = sharpUiRenderScale
+        forced["ResampleQuality"] = FSR_1
+    } else {
+        released += SHARP_UI_OFF
+    }
+    if (batterySaver) forced += BATTERY_SAVER else released += BATTERY_SAVER_OFF
+    screenshotQuality?.let { forced[SCREENSHOT_QUALITY] = it.coerceIn(1, 10).toString() }
+    return LauncherCvars(forced, released, defaultUiScale(screenSize), written)
+}
+
+internal const val UI_SCALE = "uiScale"
+internal const val USE_UI_SCALE = "useUiScale"
+internal const val SCREENSHOT_QUALITY = "screenshotQuality"
+
+// WoW's UI scale slider stops here.
+private const val MIN_UI_SCALE = 0.64
+
+// ResampleQuality "3" is AMD FidelityFX Super Resolution 1.0, which upscales the 3D world without blurring it much.
+private const val FSR_1 = "3"
+
+// Sharp UI turned off: back to the handheld defaults the launcher writes on first boot (CONFIG_DEFAULTS).
+private val SHARP_UI_OFF = mapOf("RenderScale" to "1", "ResampleQuality" to "0")
+
+// 30 FPS roughly halves the GPU's work, and 32 sound channels mixed at the phone's own 48 kHz save the CPU mixing and
+// resampling audio. The frame cap is what useMaxFPS turns on; maxFPS alone does nothing.
+private val BATTERY_SAVER = linkedMapOf(
+    "useMaxFPS" to "1",
+    "maxFPS" to "30",
+    "Sound_NumChannels" to "32",
+    "Sound_OutputSampleRate" to "48000",
+)
+
+// Battery saver turned off: the frame cap goes off, and the rest are removed so WoW goes back to its own defaults.
+private val BATTERY_SAVER_OFF = mapOf(
+    "useMaxFPS" to "0",
+    "maxFPS" to null,
+    "Sound_NumChannels" to null,
+    "Sound_OutputSampleRate" to null,
+)
+
+private val WHITESPACE = Regex("\\s+")
+
+private fun budgetHeight(resolution: RenderResolution) = resolution.size.substringAfter('x').toInt()
+
+private fun caseInsensitive(map: Map<String, String>) = TreeMap<String, String>(String.CASE_INSENSITIVE_ORDER).apply { putAll(map) }

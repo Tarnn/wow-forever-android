@@ -28,7 +28,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.TabletAndroid
-import androidx.compose.material.icons.filled.Thermostat
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -134,6 +134,9 @@ fun WoWForeverScreen(
     var screenFit by remember(isFoldable) { mutableStateOf(ScreenFit.current(context)) }
     var tabletopMode by remember { mutableStateOf(TabletopMode.enabled(context)) }
     var heatGuard by remember { mutableStateOf(HeatGuard.enabled(context)) }
+    var sharpUi by remember { mutableStateOf(SharpUi.enabled(context)) }
+    var batterySaver by remember { mutableStateOf(BatterySaver.enabled(context)) }
+    var showMoreOptions by remember { mutableStateOf(false) }
     var showLoginDialog by remember { mutableStateOf(false) }
     var showAddonsDialog by remember { mutableStateOf(false) }
     var statusText by remember { mutableStateOf(READY_STATUS) }
@@ -246,13 +249,14 @@ fun WoWForeverScreen(
 
         launchJob = scope.launch {
             try {
-                val screenSize = fitScreenSizeToWindow(context, resolution.size, screenFit)
+                val sharp = if (sharpUi) sharpUiBudget(resolution, gpu.sharpUiLimit) else null
+                val screenSize = fitScreenSizeToWindow(context, (sharp?.window ?: resolution).size, screenFit)
                 screenFitHint(context, screenSize, screenFit)?.let(SnackbarManager::show)
                 // Pausing cancels this coroutine, but blocking file work inside withContext runs to its end, so a
                 // second launch waits for it rather than racing it on the same container and files.
                 val containerId = prepareMutex.withLock {
                     withContext(Dispatchers.IO) {
-                        prepareLaunch(context, File(gamePath), gpu, screenSize) { msg ->
+                        prepareLaunch(context, File(gamePath), gpu, screenSize, sharp?.renderScale) { msg ->
                             scope.launch(Dispatchers.Main) { statusText = msg }
                         }
                     }
@@ -554,17 +558,6 @@ fun WoWForeverScreen(
                             RenderResolution.save(context, it)
                             resolution = it
                         }
-                        OptionMenu(
-                            "Heat guard: ${if (heatGuard) "On" else "Off"}",
-                            Icons.Default.Thermostat,
-                            listOf(true, false),
-                            heatGuard,
-                            { if (it) "On (30 FPS when the phone is hot)" else "Off" },
-                            !isLaunching,
-                        ) {
-                            HeatGuard.save(context, it)
-                            heatGuard = it
-                        }
                         if (isFoldable) {
                             OptionMenu(
                                 "Fit: ${screenFit.label}",
@@ -582,18 +575,9 @@ fun WoWForeverScreen(
                                     tabletopMode = true
                                 }
                             }
-                            OptionMenu(
-                                "Tabletop: ${if (tabletopMode) "On" else "Off"}",
-                                Icons.Default.TabletAndroid,
-                                listOf(true, false),
-                                tabletopMode,
-                                { if (it) "On" else "Off" },
-                                !isLaunching,
-                            ) {
-                                TabletopMode.save(context, it)
-                                tabletopMode = it
-                            }
                         }
+                        // The on/off options, each with a line on what it does, which a dropdown has no room for.
+                        LinkButton("More options", Icons.Default.Tune, enabled = !isLaunching) { showMoreOptions = true }
                     }
                     if (isFoldable) {
                         val tabletopHint = " Tabletop: half-fold the phone with the fold across the screen and the game moves above it."
@@ -849,6 +833,73 @@ fun WoWForeverScreen(
             enabled = files.hasStorageAccess && !files.needsInstall && !isLaunching && !isUpdating,
             onStorageDenied = ::denyStorageAccess,
             onDismiss = { showAddonsDialog = false },
+        )
+    }
+
+    if (showMoreOptions) {
+        val adrenoNote = if (gpu.sharpUiLimit != RenderResolution.FULL_HD) {
+            " On ${gpu.label} it never goes above ${gpu.sharpUiLimit.label}: the bundled driver is known to crash at 1080p."
+        } else {
+            ""
+        }
+        val sharpUiNote = if (sharpUiBudget(resolution, gpu.sharpUiLimit) == null) {
+            " At ${resolution.label} it does nothing, since there's no larger size it may use."
+        } else {
+            ""
+        }
+        MoreOptionsDialog(
+            enabled = !isLaunching,
+            options = buildList {
+                add(
+                    ToggleOption(
+                        title = "Heat guard",
+                        description = "Caps the game at 30 FPS while the phone is hot, until it has cooled down. A " +
+                            "steady 30 is smoother than a phone throttling at 60.",
+                        checked = heatGuard,
+                    ) {
+                        HeatGuard.save(context, it)
+                        heatGuard = it
+                    },
+                )
+                add(
+                    ToggleOption(
+                        title = "Sharp UI",
+                        description = "Sharper text and UI for a little more GPU time: the game window uses the next " +
+                            "larger resolution (720p to 900p, 900p to 1080p) while the 3D world renders at your " +
+                            "Resolution and is upscaled with FSR.$adrenoNote$sharpUiNote",
+                        checked = sharpUi,
+                    ) {
+                        SharpUi.save(context, it)
+                        sharpUi = it
+                    },
+                )
+                add(
+                    ToggleOption(
+                        title = "Battery saver",
+                        description = "Caps the game at 30 FPS and mixes fewer sound channels at the phone's own " +
+                            "48 kHz, for longer play on battery. Turning it off puts back WoW's defaults, unless you've " +
+                            "changed them in-game since.",
+                        checked = batterySaver,
+                    ) {
+                        BatterySaver.save(context, it)
+                        batterySaver = it
+                    },
+                )
+                if (isFoldable) {
+                    add(
+                        ToggleOption(
+                            title = "Tabletop",
+                            description = "For playing half-folded like a small laptop: the game moves to the half " +
+                                "above the fold. While it's on, the game may rotate with the phone.",
+                            checked = tabletopMode,
+                        ) {
+                            TabletopMode.save(context, it)
+                            tabletopMode = it
+                        },
+                    )
+                }
+            },
+            onDismiss = { showMoreOptions = false },
         )
     }
 
@@ -1158,6 +1209,48 @@ object HeatGuard {
     }
 }
 
+/**
+ * Sharper text and UI for a little more GPU time: the game window is sized from the next larger resolution budget
+ * while the 3D world renders at the chosen one and FSR 1 upscales it (see [sharpUiBudget]). Off by default.
+ */
+object SharpUi {
+    private const val KEY_SHARP_UI = "sharp_ui"
+
+    fun enabled(context: Context): Boolean = prefs(context).getBoolean(KEY_SHARP_UI, false)
+
+    fun save(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_SHARP_UI, enabled).apply()
+    }
+}
+
+/** A 30 FPS cap and lighter sound mixing, for longer play on battery (see [launcherCvars]). Off by default. */
+object BatterySaver {
+    private const val KEY_BATTERY_SAVER = "battery_saver"
+
+    fun enabled(context: Context): Boolean = prefs(context).getBoolean(KEY_BATTERY_SAVER, false)
+
+    fun save(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_BATTERY_SAVER, enabled).apply()
+    }
+}
+
+/**
+ * What the launcher's options last wrote into Config.wtf (see [LauncherCvars.written]), so turning one off undoes
+ * only the launcher's own values.
+ */
+private object LauncherCvarRecord {
+    private const val KEY_LAUNCHER_CVARS = "launcher_cvars"
+
+    fun load(context: Context): Map<String, String> = runCatching {
+        val json = JSONObject(prefs(context).getString(KEY_LAUNCHER_CVARS, null) ?: return emptyMap())
+        json.keys().asSequence().associateWith { json.getString(it) }
+    }.getOrDefault(emptyMap())
+
+    fun save(context: Context, written: Map<String, String>) {
+        prefs(context).edit().putString(KEY_LAUNCHER_CVARS, JSONObject(written).toString()).apply()
+    }
+}
+
 /** The 16:9 render budget, before it's reshaped to the window's aspect ratio. Defaults to the GPU profile's size. */
 enum class RenderResolution(val size: String, val label: String) {
     HD("1280x720", "720p"), HD_PLUS("1600x900", "900p"), FULL_HD("1920x1080", "1080p");
@@ -1367,11 +1460,28 @@ private const val ADRENO_8XX_DRIVER = "Turnip-V32-RP6sched"
 private const val PROTON_VERSION = "proton-11.0-90624-arm64ec"
 private const val DXVK_VERSION = "2.4.1-wow-aarch64-test"
 
-private data class GpuProfile(val driver: String, val tuDebug: String, val screenSize: String, val label: String, val edition: String) {
+private data class GpuProfile(
+    val driver: String,
+    val tuDebug: String,
+    val screenSize: String,
+    val label: String,
+    val edition: String,
+    /** The largest budget Sharp UI may size the game window from. */
+    val sharpUiLimit: RenderResolution = RenderResolution.FULL_HD,
+) {
     companion object {
         fun detect(context: Context) = when {
+            // The bundled Turnip v32 is known to hit a driver assertion at 1080p on Adreno 8xx, so Sharp UI, which
+            // sizes the window up a step, never takes it past 900p there.
             isAdreno8xxDevice(context) ->
-                GpuProfile(ADRENO_8XX_DRIVER, "noconform,sysmem", "1280x720", "Adreno 8xx", "Snapdragon 8 Elite / Adreno 8xx")
+                GpuProfile(
+                    ADRENO_8XX_DRIVER,
+                    "noconform,sysmem",
+                    "1280x720",
+                    "Adreno 8xx",
+                    "Snapdragon 8 Elite / Adreno 8xx",
+                    sharpUiLimit = RenderResolution.HD_PLUS,
+                )
             // Same driver and flags as the Adreno 740: the bundled Turnip (Mesa 26.2) knows the FD750 chip id.
             // Defaults to 900p: phones like the Galaxy S24 Ultra have no fan and throttle at 1080p.
             isAdreno750Device(context) ->
@@ -1438,12 +1548,27 @@ internal fun fitScreenSize(baseSize: String, windowWidth: Int, windowHeight: Int
     return "${(width / 2).roundToInt() * 2}x${(height / 2).roundToInt() * 2}"
 }
 
-private fun prepareLaunch(context: Context, gameRoot: File, gpu: GpuProfile, screenSize: String, onStatus: (String) -> Unit): String {
+/** Sets up everything for a launch at [screenSize]. [sharpUiRenderScale] is Sharp UI's 3D render scale, if it's in use. */
+private fun prepareLaunch(
+    context: Context,
+    gameRoot: File,
+    gpu: GpuProfile,
+    screenSize: String,
+    sharpUiRenderScale: String?,
+    onStatus: (String) -> Unit,
+): String {
     installBundledComponents(context, onStatus)
 
     check(File(gameRoot, BUILD_INFO).exists()) { "Missing $BUILD_INFO in $gameRoot. Copy it from your WoW install." }
     try {
-        ensureGameConfig(gameRoot, screenSize, GameRegion.saved(context))
+        val cvars = launcherCvars(
+            screenSize = screenSize,
+            sharpUiRenderScale = sharpUiRenderScale,
+            batterySaver = BatterySaver.enabled(context),
+            screenshotQuality = null,
+            written = LauncherCvarRecord.load(context),
+        )
+        LauncherCvarRecord.save(context, ensureGameConfig(gameRoot, screenSize, GameRegion.saved(context), cvars))
     } catch (e: Exception) {
         if (e.isPermissionDenied()) throw StorageAccessDeniedException(e)
         throw e
@@ -1552,7 +1677,17 @@ private val CONFIG_DEFAULTS = linkedMapOf(
     "accessibilityScreenNarrationEnabled" to "\"0\"",
 )
 
-internal fun ensureGameConfig(root: File, screenSize: String, region: GameRegion?) {
+/**
+ * Writes `.flavor.info` and Config.wtf's handheld defaults if they're missing, then the settings the launcher sets on
+ * every launch, including its own options' [launcher] CVars. Returns the record of what those options wrote, to pass
+ * back in as [LauncherCvars.written] next time.
+ */
+internal fun ensureGameConfig(
+    root: File,
+    screenSize: String,
+    region: GameRegion?,
+    launcher: LauncherCvars = LauncherCvars(),
+): Map<String, String> {
     val flavorDir = File(root, FLAVOR_DIR)
     flavorDir.mkdirs()
     val flavorInfo = File(flavorDir, ".flavor.info")
@@ -1581,12 +1716,19 @@ internal fun ensureGameConfig(root: File, screenSize: String, region: GameRegion
 
     val forced = mapOf("gxApi" to CONFIG_DEFAULTS.getValue("gxApi"), "portal" to "\"${region?.name ?: portalOf(root)}\"") +
         RESOLUTION_KEYS.associateWith { "\"$screenSize\"" }
-    val forcedLines = forced.map { (key, value) -> "SET $key $value" }
     val original = configWtf.readLines()
-    if (!original.containsAll(forcedLines)) {
-        val kept = original.filterNot { line -> forced.keys.any { line.startsWith("SET $it ", ignoreCase = true) } }
-        configWtf.writeText((kept + forcedLines).joinToString("\n") + "\n")
+    val plan = planLauncherCvars(readCvars(original), launcher)
+    // Each key's line, or null to remove the key.
+    val changes: Map<String, String?> = forced.mapValues { (key, value) -> "SET $key $value" } +
+        plan.edits.mapValues { (key, value) -> value?.let { "SET $key \"$it\"" } }
+    val linesByKey = original.groupBy { cvarName(it)?.lowercase() }
+    // Left as is when it's already right, so a launch doesn't rewrite the file the game saves.
+    if (changes.any { (key, line) -> linesByKey[key.lowercase()].orEmpty() != listOfNotNull(line) }) {
+        val changed = changes.keys.map { it.lowercase() }.toSet()
+        val kept = original.filterNot { cvarName(it)?.lowercase() in changed }
+        configWtf.writeText((kept + changes.values.filterNotNull()).joinToString("\n") + "\n")
     }
+    return plan.written
 }
 
 private val RESOLUTION_KEYS = listOf("gxFullscreenResolution", "gxWindowedResolution")
