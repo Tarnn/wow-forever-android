@@ -768,7 +768,8 @@ public class WinHandler {
                 DatagramSocket datagramSocket = new DatagramSocket((SocketAddress) null);
                 this.socket = datagramSocket;
                 datagramSocket.setReuseAddress(true);
-                this.socket.bind(new InetSocketAddress((InetAddress) null, SERVER_PORT));
+                // Loopback only: Wine is on this device, and nothing else on the network should reach this port.
+                this.socket.bind(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), SERVER_PORT));
                 while (this.running) {
                     this.socket.receive(this.receivePacket);
                     synchronized (this.actions) {

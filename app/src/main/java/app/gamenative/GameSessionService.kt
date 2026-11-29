@@ -8,6 +8,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
 import timber.log.Timber
@@ -20,7 +21,43 @@ import timber.log.Timber
  * hides it but the service still works.
  */
 class GameSessionService : Service() {
+    private var wifiLock: WifiManager.WifiLock? = null
+
     override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        acquireWifiLock()
+    }
+
+    override fun onDestroy() {
+        wifiLock?.takeIf { it.isHeld }?.release()
+        wifiLock = null
+        super.onDestroy()
+    }
+
+    /**
+     * Keeps Wi-Fi out of power-save for the session: in power-save the radio sleeps between beacons, which shows up in
+     * WoW as latency spikes and rubber-banding. Android applies low-latency mode only while the game is in front with
+     * the screen on, and otherwise just keeps the connection up, which is what the server connection needs anyway.
+     */
+    private fun acquireWifiLock() {
+        try {
+            val wifi = applicationContext.getSystemService(WifiManager::class.java) ?: return
+            val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+            } else {
+                @Suppress("DEPRECATION")
+                WifiManager.WIFI_MODE_FULL_HIGH_PERF
+            }
+            wifiLock = wifi.createWifiLock(mode, "WoWForever:game").apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        } catch (e: Exception) {
+            Timber.w(e, "Couldn't hold a Wi-Fi lock for the game session")
+        }
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val notification = buildNotification()

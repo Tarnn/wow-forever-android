@@ -6,6 +6,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.gamenative.PluviaApp
 import app.gamenative.events.AndroidEvent
@@ -28,6 +29,7 @@ import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
+import timber.log.Timber
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
 
@@ -63,11 +65,15 @@ internal object BattleNetBrowserLogin {
      * this the next browser login goes straight back into that account. The app's only WebView is that page.
      */
     fun signOut() {
-        android.webkit.CookieManager.getInstance().apply {
-            removeAllCookies(null)
-            flush()
-        }
-        android.webkit.WebStorage.getInstance().deleteAllData()
+        // Forget Login runs this even with browser login off; on a phone whose WebView is missing, disabled or mid-update
+        // these throw, and there's nothing to sign out of anyway.
+        runCatching {
+            android.webkit.CookieManager.getInstance().apply {
+                removeAllCookies(null)
+                flush()
+            }
+            android.webkit.WebStorage.getInstance().deleteAllData()
+        }.onFailure { Timber.w(it, "Couldn't clear the sign-in page's cookies") }
     }
 
     /** Runs after Wine prefix initialization. Container executable remains the game for window tracking. */
@@ -328,6 +334,8 @@ internal fun BattleNetBrowserLoginHost() {
         )
         else -> AlertDialog(
             onDismissRequest = { BattleNetBrowserLogin.abort(current) },
+            // A stray tap outside shouldn't abort the login (and the launch); Cancel and Back still do.
+            properties = DialogProperties(dismissOnClickOutside = false),
             title = { Text("Battle.net browser login") },
             text = { Text(when (current) {
                 is BattleNetBrowserLogin.Ui.Waiting -> current.text

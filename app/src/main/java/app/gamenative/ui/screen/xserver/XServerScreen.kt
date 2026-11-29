@@ -5,7 +5,9 @@ import app.gamenative.ui.screen.wow.auth.BattleNetBrowserLogin
 import android.app.Activity
 import android.content.Context
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.os.Build
+import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import android.view.Display
@@ -50,6 +52,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -68,6 +71,7 @@ import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.pointerInteropFilter
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -108,10 +112,20 @@ import app.gamenative.ui.data.PerformanceHudConfig
 import app.gamenative.ui.data.PerformanceHudSize
 import app.gamenative.ui.data.XServerState
 import app.gamenative.GameSessionService
+import app.gamenative.ui.screen.wow.HeatGuard
+import app.gamenative.ui.screen.wow.TabletopMode
 import app.gamenative.ui.screen.wow.WowMachineIdentity
 import app.gamenative.ui.widget.PerformanceHudView
 import app.gamenative.utils.AssetUtils
 import app.gamenative.utils.ContainerUtils
+import app.gamenative.utils.Foldable
+import app.gamenative.utils.HOT_FPS_CAP
+import app.gamenative.utils.Hinge
+import app.gamenative.utils.effectiveFrameCap
+import app.gamenative.utils.nextHotState
+import app.gamenative.utils.isScreenShapeMismatch
+import app.gamenative.utils.landscapeSize
+import app.gamenative.utils.tabletopGameHeight
 import app.gamenative.utils.downloader.CoreDriverDownloader
 import app.gamenative.utils.LsfgQuickMenuHelper
 import app.gamenative.utils.LsfgVkManager
@@ -267,6 +281,8 @@ private data class XServerViewReleaseBinding(
     var gameHost: FrameLayout? = null,
     var gameHostLayoutListener: OnLayoutChangeListener? = null,
     val screenWidth: Int,
+    /** The fold while tabletop mode may move the game above it, else null. */
+    var tabletopHinge: Hinge? = null,
 )
 
 private data class ControllerSlotUiState(
@@ -351,6 +367,7 @@ private fun updatePortraitGameHostHeight(
     belowCutout: Boolean,
     screenWidth: Int,
     screenSize: String,
+    tabletopHinge: Hinge? = null,
 ) {
     val params = gameHost.layoutParams ?: return
     val host = gameHost.parent as? View
@@ -358,7 +375,18 @@ private fun updatePortraitGameHostHeight(
     if (host != null && host.paddingTop != topInset) {
         host.setPadding(host.paddingLeft, topInset, host.paddingRight, host.paddingBottom)
     }
-    val height = portraitGameHostHeight(
+    // Only while the game is drawn here: the external-display swap can move it to another screen.
+    val gameIsHere = (gameHost as? ViewGroup)?.let { group ->
+        (0 until group.childCount).any { group.getChildAt(it) === PluviaApp.xServerView }
+    } == true
+    val tabletopHeight = if (!isPortrait && host != null && gameIsHere) {
+        val location = IntArray(2)
+        host.getLocationInWindow(location)
+        tabletopGameHeight(tabletopHinge, location[1], host.height)
+    } else {
+        null
+    }
+    val height = tabletopHeight ?: portraitGameHostHeight(
         isPortrait,
         screenWidth,
         ((host?.height ?: 0) - topInset).coerceAtLeast(0),
@@ -367,6 +395,27 @@ private fun updatePortraitGameHostHeight(
     if (params.height != height) {
         params.height = height
         gameHost.layoutParams = params
+    }
+    if (!isPortrait && host is ViewGroup) updateTabletopHost(host, tabletopHeight)
+}
+
+/**
+ * Landscape layout in tabletop posture ([tabletopHeight] set): the game is confined to the area above the fold, so the
+ * touchpad, which maps touches to the game through its own size, gets the same height, and the area below the fold is
+ * black for the on-screen controls. A null [tabletopHeight] undoes both.
+ */
+private fun updateTabletopHost(host: ViewGroup, tabletopHeight: Int?) {
+    val touchpadHeight = tabletopHeight ?: ViewGroup.LayoutParams.MATCH_PARENT
+    PluviaApp.touchpadView?.takeIf { it.parent === host }?.let { touchpad ->
+        val params = touchpad.layoutParams
+        if (params != null && params.height != touchpadHeight) {
+            params.height = touchpadHeight
+            touchpad.layoutParams = params
+        }
+    }
+    val tabletop = tabletopHeight != null
+    if (tabletop != (host.background != null)) {
+        host.background = if (tabletop) ColorDrawable(Color.BLACK) else null
     }
 }
 
@@ -465,12 +514,45 @@ fun XServerScreen(
         PluviaApp.setActiveSuspendPolicy(suspendPolicy)
     }
 
+    // Foldables: the fold crossing the window (null when folded), and whether tabletop play may use it.
+    val hinge by Foldable.hinge.collectAsState()
+    val belowFoldGesture = remember { AtomicBoolean(false) }
+    val tabletopMode = remember { TabletopMode.enabled(context) }
+
     PluviaApp.events.emit(
         AndroidEvent.SetAllowedOrientation(
-            if (container.isPortraitMode) EnumSet.of(Orientation.PORTRAIT)
-            else PrefManager.allowedOrientation,
+            when {
+                container.isPortraitMode -> EnumSet.of(Orientation.PORTRAIT)
+                // Tabletop needs the fold across the screen, which on a Fold's inner screen means turning it to
+                // portrait, so let it rotate while unfolded.
+                tabletopMode && hinge != null -> EnumSet.of(Orientation.UNSPECIFIED)
+                else -> PrefManager.allowedOrientation
+            },
         ),
     )
+
+    // Folding or unfolding mid-game keeps the game's shape, which can leave wide black bars. Say once how to fix it.
+    val configuration = LocalConfiguration.current
+    var startWindowSize by remember { mutableStateOf<String?>(null) }
+    var screenShapeHintShown by remember { mutableStateOf(false) }
+    LaunchedEffect(configuration.screenWidthDp, configuration.screenHeightDp) {
+        if (screenShapeHintShown || !Foldable.isFoldable(context)) return@LaunchedEffect
+        val bounds = androidx.window.layout.WindowMetricsCalculator.getOrCreate().computeCurrentWindowMetrics(context).bounds
+        val window = landscapeSize(bounds.width(), bounds.height()) ?: return@LaunchedEffect
+        val started = startWindowSize
+        if (started == null) {
+            startWindowSize = window
+            return@LaunchedEffect
+        }
+        if (window == started) return@LaunchedEffect
+        val (gameWidth, gameHeight) = parseScreenSize(container.screenSize) ?: return@LaunchedEffect
+        if (isScreenShapeMismatch(gameWidth, gameHeight, bounds.width(), bounds.height())) {
+            screenShapeHintShown = true
+            SnackbarManager.show(
+                "WoW keeps the screen shape it started with. To fill this screen, change Fit in the launcher and restart the game.",
+            )
+        }
+    }
 
     val xServerState = rememberSaveable(stateSaver = XServerState.Saver) {
         mutableStateOf(
@@ -582,6 +664,9 @@ fun XServerScreen(
     var detectedMaxRefreshRateHz by remember { mutableIntStateOf(detectMaxRefreshRateHz(context, null)) }
     var fpsLimiterEnabled by rememberSaveable(container.id) { mutableStateOf(initialFpsLimiterEnabled(container)) }
     var fpsLimiterTarget by rememberSaveable(container.id) { mutableIntStateOf(initialFpsLimiterTarget(container)) }
+    // Tighten the player's frame cap while the game can't be seen, and (heat guard) while the phone is hot.
+    var isGameVisible by remember { mutableStateOf(true) }
+    var isPhoneHot by remember { mutableStateOf(false) }
 
     val gyroOverlaySuppressed = showQuickMenu || keepPausedForEditor || showElementEditor ||
         showPhysicalControllerDialog || showTouchGestureDialog || showShooterModeDialog ||
@@ -695,7 +780,7 @@ fun XServerScreen(
     }
 
     fun effectiveFpsLimit(): Int =
-        if (fpsLimiterEnabled) fpsLimiterTarget else 0
+        effectiveFrameCap(if (fpsLimiterEnabled) fpsLimiterTarget else 0, hot = isPhoneHot, visible = isGameVisible)
 
     fun applyLsfgSettings() {
         LsfgQuickMenuHelper.applySettings(
@@ -749,6 +834,52 @@ fun XServerScreen(
             fpsLimiterTarget = clampedTarget
         }
         applyFpsLimiterToEngines(effectiveFpsLimit())
+    }
+
+    // The background and heat caps. With frame generation (LSFG) on, the layer does the pacing and the engines get no
+    // cap, so the layer is given the cap live too, without changing the player's saved setting.
+    fun applyAutomaticFrameCap() {
+        val limit = effectiveFpsLimit()
+        applyFpsLimiterToEngines(limit)
+        if (isLsfgAvailable && lsfgMultiplier >= 2) LsfgQuickMenuHelper.applyLiveFpsCap(container, limit)
+    }
+
+    // The game keeps running in the background so it stays connected (suspend policy "never"), drawing frames no one
+    // sees: cap it hard until it's visible again. Applied straight from the callbacks, since Compose doesn't recompose
+    // while the app is in the background.
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            val visible = when (event) {
+                Lifecycle.Event.ON_STOP -> false
+                Lifecycle.Event.ON_START -> true
+                else -> return@LifecycleEventObserver
+            }
+            if (visible != isGameVisible) {
+                isGameVisible = visible
+                applyAutomaticFrameCap()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // Heat guard: Android's thermal status, with hysteresis, so a phone throttling hard runs a steady 30 FPS instead.
+    DisposableEffect(Unit) {
+        val powerManager = context.getSystemService(PowerManager::class.java)
+        if (powerManager == null || !HeatGuard.enabled(context)) return@DisposableEffect onDispose { }
+        val listener = PowerManager.OnThermalStatusChangedListener { status ->
+            val hot = nextHotState(isPhoneHot, status)
+            if (hot != isPhoneHot) {
+                isPhoneHot = hot
+                applyAutomaticFrameCap()
+                SnackbarManager.show(
+                    if (hot) "Your phone is hot, so WoW is capped at $HOT_FPS_CAP FPS until it cools down." else "Your phone has cooled down: frame cap lifted.",
+                )
+            }
+        }
+        // Delivered on the main thread, like the Compose state it writes.
+        powerManager.addThermalStatusListener(ContextCompat.getMainExecutor(context), listener)
+        onDispose { powerManager.removeThermalStatusListener(listener) }
     }
 
     fun restorePerformanceHudPosition() {
@@ -1836,7 +1967,14 @@ fun XServerScreen(
                         false
                     }
                     if (!controlsHandled) {
-                        PluviaApp.touchpadView?.onTouchEvent(event)
+                        val touchpad = PluviaApp.touchpadView
+                        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                            // Tabletop: the touchpad ends at the fold. A touch that starts below it is for the
+                            // on-screen controls only; passed on, it would click the game's bottom edge.
+                            val hostHeight = (touchpad?.parent as? View)?.height ?: 0
+                            belowFoldGesture.set(touchpad != null && touchpad.height in 1 until hostHeight && event.y >= touchpad.height)
+                        }
+                        if (!belowFoldGesture.get()) touchpad?.onTouchEvent(event)
                     }
                 }
                 true
@@ -2293,6 +2431,7 @@ fun XServerScreen(
                         container.isPortraitBelowCutout,
                         screenWidth,
                         container.screenSize,
+                        binding.tabletopHinge,
                     )
                 }
                 frameLayout.addOnLayoutChangeListener(layoutListener)
@@ -2304,6 +2443,7 @@ fun XServerScreen(
                         container.isPortraitBelowCutout,
                         screenWidth,
                         container.screenSize,
+                        binding.tabletopHinge,
                     )
                 }
             }
@@ -2568,12 +2708,14 @@ fun XServerScreen(
             val binding = view.tag as? XServerViewReleaseBinding
             val gameHost = binding?.gameHost
             if (binding != null && gameHost != null) {
+                binding.tabletopHinge = hinge.takeIf { tabletopMode && !isPortrait }
                 updatePortraitGameHostHeight(
                     gameHost,
                     isPortrait,
                     container.isPortraitBelowCutout,
                     binding.screenWidth,
                     container.screenSize,
+                    binding.tabletopHinge,
                 )
             }
         },

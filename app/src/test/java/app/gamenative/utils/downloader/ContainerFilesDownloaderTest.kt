@@ -311,6 +311,8 @@ class ContainerFilesDownloaderTest {
         cacheDir.mkdirs()
         val cachedFile = File(cacheDir, "$componentId.tzst")
         cachedFile.writeText("mock cached content")
+        // Cached files must match their pinned SHA-256; this stands in for one already checked on an earlier launch.
+        app.gamenative.utils.Net.markVerified(cachedFile, app.gamenative.utils.Net.PINNED_SHA256.getValue("container_files/$componentId.tzst"))
 
         val retrievedFile = ContainerFilesDownloader.ensureContainerFileAvailable(
             context,
@@ -448,6 +450,8 @@ class ContainerFilesDownloaderTest {
         cacheDir.mkdirs()
         val cachedFile = File(cacheDir, "$componentId.tzst")
         cachedFile.writeText("mock cached content for blocking test")
+        // Cached files must match their pinned SHA-256; this stands in for one already checked on an earlier launch.
+        app.gamenative.utils.Net.markVerified(cachedFile, app.gamenative.utils.Net.PINNED_SHA256.getValue("container_files/$componentId.tzst"))
 
         // Call the blocking wrapper (not in a coroutine context)
         val retrievedFile = ensureContainerFileAvailableBlocking(

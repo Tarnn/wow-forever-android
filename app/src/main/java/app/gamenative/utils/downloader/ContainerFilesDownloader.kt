@@ -86,8 +86,12 @@ object ContainerFilesDownloader {
         val cacheDir = File(context.filesDir, CONTAINER_FILES_CACHE_DIR)
         val destFile = getCacheFile(cacheDir, component)
         if (isReusableCacheFile(destFile)) {
-            Timber.d("Using cached container file: $componentId at ${destFile.absolutePath}")
-            return@withContext destFile
+            if (Net.isCachedFileTrusted("container_files/${component.name}", destFile)) {
+                Timber.d("Using cached container file: $componentId at ${destFile.absolutePath}")
+                return@withContext destFile
+            }
+            // Cached before hashes were pinned, or changed since: fetch it again.
+            destFile.delete()
         }
 
         // Download from server using local manifest

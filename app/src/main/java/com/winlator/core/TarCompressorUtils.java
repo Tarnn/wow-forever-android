@@ -178,6 +178,12 @@ public abstract class TarCompressorUtils {
                 if(isMacPrefixFile(entryName, fileName))
                     continue;
 
+                // An entry with a ".." segment would be written outside the destination (path traversal).
+                if (escapesDestination(entryName)) {
+                    Log.w("TarCompressorUtils", "Skipping unsafe archive entry " + entryName);
+                    continue;
+                }
+
                 File file = new File(destination, entryName);
 
                 if (onExtractFileListener != null) {
@@ -191,9 +197,13 @@ public abstract class TarCompressorUtils {
                 else {
                     if (entry.isSymbolicLink()) {
                         FileUtils.symlink(entry.getLinkName(), file.getAbsolutePath());
+                        // chmod would follow the link and change its target, which can be outside the destination.
+                        continue;
                     }
                     else {
-                        if (file.exists() && !file.isDirectory()) file.delete();
+                        // Replace a link left at this path rather than writing through it; exists() is false for a
+                        // dangling link, which FileOutputStream would otherwise follow to create its target.
+                        if (java.nio.file.Files.isSymbolicLink(file.toPath()) || (file.exists() && !file.isDirectory())) file.delete();
                         try (BufferedOutputStream outStream = new BufferedOutputStream(new FileOutputStream(file), StreamUtils.BUFFER_SIZE)) {
                             if (!StreamUtils.copy(tar, outStream)) return false;
                         }
@@ -208,6 +218,13 @@ public abstract class TarCompressorUtils {
             e.printStackTrace();
             return false;
         }
+    }
+
+    static boolean escapesDestination(String entryName) {
+        for (String part : entryName.replace('\\', '/').split("/")) {
+            if (part.equals("..")) return true;
+        }
+        return false;
     }
 
     //! Detects Mac Prefixes - Some builds are done with Macs and it trips up extraction algorithm

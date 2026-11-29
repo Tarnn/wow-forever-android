@@ -79,7 +79,8 @@ class IMEInputReceiver(
         
         return object : BaseInputConnection(this, false) {
             override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
-                Timber.d("IMEInputReceiver: commitText called with: '$text'")
+                // Never log the text itself: it can be a password or a chat message.
+                Timber.d("IMEInputReceiver: commitText called with %d chars", text?.length ?: 0)
                 text?.let(::typeText)
                 return true
             }
@@ -161,10 +162,10 @@ class IMEInputReceiver(
             xServer.keyboard.onKeyEvent(upEvent)
 
             Timber.v(
-                "IMEInputReceiver: Sent char '$char' as keyCode ${keyDispatch.keyCode} (shift=${keyDispatch.requiresShift})",
+                "IMEInputReceiver: Sent a character to the game",
             )
         } else {
-            Timber.w("IMEInputReceiver: Could not map character '$char' to keyCode")
+            Timber.w("IMEInputReceiver: Could not map a character to a keyCode")
         }
     }
 

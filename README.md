@@ -4,6 +4,8 @@ Play **World of Warcraft: Forever** on Snapdragon Android handhelds as a normal 
 
 This uses Blizzard's own **Windows ARM64** WoW client, so the game itself runs natively on the phone's CPU. Wine translates the Windows calls, and DXVK plus a patched Turnip Vulkan driver render the game on the Adreno GPU. Nothing is emulated as x86.
 
+> This is a fork of [jaredgei/wow-forever-android](https://github.com/jaredgei/wow-forever-android) tuned for the Samsung Galaxy Z Fold 7 and other foldables. See [Foldables](#foldables-galaxy-z-fold) and [`SECURITY_AUDIT.md`](SECURITY_AUDIT.md).
+
 > Unofficial community project. Not affiliated with or endorsed by Blizzard Entertainment. You need your own Battle.net account with WoW Forever access. This repo and its releases contain **no** Blizzard game files.
 
 ---
@@ -21,6 +23,7 @@ This uses Blizzard's own **Windows ARM64** WoW client, so the game itself runs n
 | RedMagic 11 Pro (Snapdragon 8 Elite / Adreno 840) | Tested in-world by arusiasotto |
 | Poco F7 (Snapdragon 8s Gen 4 / Adreno 825) | Tested by gusebus |
 | Samsung Galaxy S23/S24/S25 / Z Fold series | Supported (with automatic Samsung UBWC optimization) |
+| Samsung Galaxy Z Fold 7 (Snapdragon 8 Elite for Galaxy / Adreno 830) | Expected to work: uses the Adreno 8xx profile (Turnip v32, 720p budget) plus the [foldable options](#foldables-galaxy-z-fold). Not yet confirmed in-world on this fork |
 
 Requirements:
 
@@ -39,9 +42,9 @@ Requirements:
 
 ### 1. Install the app
 
-Download `WoW-Forever.apk` from the [latest release](https://github.com/jaredgei/wow-forever-android/releases/latest) and install it on your device. The app's package name is `app.wowforever`, so it can sit alongside GameNative or Winlator.
+Download `WoW-Forever.apk` from this fork's [latest release](https://github.com/Tarnn/wow-forever-android/releases/latest) (or build it, below) and install it on your device. The in-app updater only offers this fork's releases, and only installs one signed with the same key as the app you have. The app's package name is `app.wowforever`, so it can sit alongside GameNative or Winlator.
 
-Releases from v2.4.5 on have a build provenance attestation: a signed record that this repository's release workflow built that exact file, and from which commit. To check a download, run `gh attestation verify WoW-Forever.apk --repo jaredgei/wow-forever-android` with the [GitHub CLI](https://cli.github.com).
+Releases from v2.4.5 on have a build provenance attestation: a signed record that this repository's release workflow built that exact file, and from which commit. To check a download, run `gh attestation verify WoW-Forever.apk --repo Tarnn/wow-forever-android` with the [GitHub CLI](https://cli.github.com) (use `--repo jaredgei/wow-forever-android` for the original project's releases).
 
 ### 2. Install the game
 
@@ -92,7 +95,26 @@ Once your game files and Battle.net credentials are configured, the app automati
 - The app creates a basic `WTF/Config.wtf` on first run and always sets `gxApi "D3D11"`, the renderer that works with DXVK.
 - **Region:** tap **Region** on the setup screen to choose Americas, Europe, Korea or Taiwan. The game logs straight into that region without showing its region picker. New installs default to a guess based on the phone's country. The game is also installed and updated to the build that region's realms run, which can differ between regions right after a patch.
 - **Resolution:** tap **Resolution** on the setup screen to choose 720p, 900p or 1080p. Adreno 740 devices default to 1080p, Adreno 750 devices to 900p, since fanless phones such as the Galaxy S24 Ultra throttle at 1080p, and Adreno 8xx devices to 720p, which runs much smoother there. The game's resolution is set from this on every launch and reshaped to fit non-16:9 screens.
-- **Add-ons:** download an add-on's `.zip` on your device, then tap **Add-on** on the setup screen and pick it. It's installed into `_forever_/Interface/AddOns`, replacing any older copy. You can also copy add-on folders there yourself.
+- **Add-ons:** download an add-on's `.zip` on your device, then tap **Add-on** on the setup screen and pick it. It's installed into `_forever_/Interface/AddOns`, replacing any older copy. If the zip turns out to be bad, the copy you already have stays as it was. You can also copy add-on folders there yourself.
+- **Questing add-ons:** **Questing add-ons** on the setup screen installs or updates [Questie](https://github.com/Questie/Questie) (quests and objectives on the map) and [RestedXP Guides](https://github.com/RestedXP/RXPGuides) (step-by-step leveling routes) in one tap. Both officially support WoW Forever.
+  - Each comes from its official GitHub release and is installed only if it matches the SHA-256 GitHub publishes for it. The app doesn't include them.
+  - Questie is large (about 90 MB to download) and rebuilds its quest database at login on WoW Forever, so logins take longer.
+  - RestedXP's free guides cover about levels 1–20. It sells further guides on its own site.
+
+### Foldables (Galaxy Z Fold)
+
+The game's screen size is fixed once WoW starts: the X server can't resize, and changing it means restarting the game. A game started on the Fold 7's tall, narrow cover screen (2520x1080) would keep that shape after unfolding, filling only a strip of the near-square inner screen (2184x1968), and the other way round. On a foldable the launcher shows two extra options to handle this. They appear once the app has been open unfolded at least once.
+
+- **Fit** picks which screen the game is shaped for. It applies at the next launch, and it never changes how many pixels the GPU renders, only their shape.
+  - **Unfolded** (the default on foldables): sized for the inner screen even if you tap the icon on the cover screen, so you can launch folded and unfold to play.
+  - **Folded**: sized for the cover screen.
+  - **This screen**: sized for whichever screen you launch on, the original behaviour.
+  - **Tabletop**: sized for the half above the fold (about 1968x1092 on a Fold 7, close to 16:9). Use it with Tabletop mode.
+  The app learns each screen's size the first time it's open on that screen. Until then it uses the screen you launch on.
+- **Tabletop** (off by default) is for playing half-folded like a small laptop. While it's on and the phone is unfolded, the game may rotate, because the Fold's inner screen has to be turned to portrait for the fold to run across it. Half-fold it, and the game and touchpad move to the area above the fold while the bottom half goes black, with the on-screen controls staying where they are. Unfold it flat and the game fills the screen again. Auto-rotate has to be on.
+- If you fold or unfold mid-game and the shapes don't match, the app tells you once that changing **Fit** and restarting fills the new screen.
+- To keep playing when you fold the phone, set **Settings → Display → Continue apps on cover screen** to allow WoW Forever. Otherwise One UI asks you to swipe up first. The game keeps running in the background either way.
+- The launcher's cards keep a readable width on the wide inner screen.
 
 ### Controls and signing in
 

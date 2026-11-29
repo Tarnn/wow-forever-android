@@ -2,19 +2,29 @@ package app.gamenative.utils
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import app.gamenative.BuildConfig
 import java.io.File
+import java.io.IOException
+import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import org.json.JSONObject
 import timber.log.Timber
 
+/**
+ * Offers the latest GitHub release of [BuildConfig.UPDATE_REPO]. A downloaded APK is installed only if it's this app,
+ * signed with the same key as the installed copy, and matches the SHA-256 GitHub lists for it, so a release from
+ * another fork or a swapped file is refused before Android's installer is even shown.
+ */
 object AppUpdater {
-    private const val RELEASES_URL = "https://api.github.com/repos/jaredgei/wow-forever-android/releases/latest"
+    private val RELEASES_URL = "https://api.github.com/repos/${BuildConfig.UPDATE_REPO}/releases/latest"
 
     data class Release(
         val version: String,
@@ -22,6 +32,8 @@ object AppUpdater {
         val notes: String,
         val downloadUrl: String,
         val sizeBytes: Long,
+        /** The asset's SHA-256 (lowercase hex) from GitHub's "digest" field. Required: a release without one isn't offered. */
+        val sha256: String,
     )
 
     fun isNewer(latest: String, current: String = BuildConfig.VERSION_NAME): Boolean {
@@ -39,8 +51,11 @@ object AppUpdater {
             if (lv > cv) return true
             if (lv < cv) return false
         }
-        return false
+        // Same numbers: a final release is newer than its own pre-release (2.5.0 after 2.5.0-rc1).
+        return isPrerelease(current) && !isPrerelease(latest)
     }
+
+    private fun isPrerelease(version: String) = version.trimStart('v', 'V').any { it == '-' || it == '_' || it == '+' }
 
     fun parseRelease(jsonString: String, currentVersion: String = BuildConfig.VERSION_NAME): Release? = runCatching {
         val json = JSONObject(jsonString)
@@ -53,12 +68,16 @@ object AppUpdater {
             val name = asset.optString("name")
             val url = asset.optString("browser_download_url")
             if (name.endsWith(".apk", ignoreCase = true) && url.isNotBlank()) {
+                // GitHub publishes a SHA-256 digest for every release asset; without one the download can't be checked.
+                val sha256 = asset.optString("digest").takeIf { it.startsWith("sha256:", ignoreCase = true) }
+                    ?.substringAfter(':')?.lowercase()?.takeIf { it.matches(Regex("[0-9a-f]{64}")) } ?: continue
                 return Release(
                     version = tag.trimStart('v', 'V'),
                     name = json.optString("name", tag),
                     notes = json.optString("body"),
                     downloadUrl = url,
                     sizeBytes = asset.optLong("size", 0L),
+                    sha256 = sha256,
                 )
             }
         }
@@ -72,7 +91,8 @@ object AppUpdater {
                 .header("User-Agent", "WoW-Forever-Android")
                 .header("Accept", "application/vnd.github+json")
                 .build()
-            Net.http.newCall(request).execute().use { response ->
+            // The launcher waits for this before auto-launching, so a dead or captive network mustn't hold the boot.
+            Net.quickHttp.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@withContext null
                 val body = response.body?.string() ?: return@withContext null
                 parseRelease(body, currentVersion)
@@ -90,13 +110,60 @@ object AppUpdater {
     ): File = withContext(Dispatchers.IO) {
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
         val dest = File(dir, "WoW-Forever-${release.version}.apk")
-        if (dest.exists() && dest.length() == release.sizeBytes && release.sizeBytes > 0) {
+        if (dest.exists() && dest.length() == release.sizeBytes && release.sizeBytes > 0 && isTrusted(context, release, dest)) {
             onProgress(1f)
             return@withContext dest
         }
-        Net.fetchFile(release.downloadUrl, dest, onProgress)
+        Net.fetchFile(release.downloadUrl, dest, onProgress, release.sha256)
+        if (!isTrusted(context, release, dest)) {
+            dest.delete()
+            throw IOException("The downloaded update failed verification (its checksum or signing key doesn't match), so it wasn't installed")
+        }
         dest
     }
+
+    private fun isTrusted(context: Context, release: Release, apk: File): Boolean {
+        if (Net.sha256(apk) != release.sha256) {
+            Timber.w("Update ${release.version} doesn't match its published SHA-256")
+            return false
+        }
+        return isSignedLikeInstalled(context, apk)
+    }
+
+    /**
+     * Whether [apk] is this app signed with the installed copy's key (or a later key the installed one rotated to).
+     * Android would refuse anything else as an update anyway, but only after showing its installer.
+     */
+    fun isSignedLikeInstalled(context: Context, apk: File): Boolean = runCatching {
+        val pm = context.packageManager
+        // Android 10 only collects an archive's certificates when GET_SIGNATURES is also asked for.
+        @Suppress("DEPRECATION")
+        val archiveFlags = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES
+        } else {
+            PackageManager.GET_SIGNING_CERTIFICATES
+        }
+        val archive = pm.getPackageArchiveInfo(apk.path, archiveFlags) ?: return false
+        if (archive.packageName != context.packageName) return false
+        val installed = pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+        val installedSigners = currentSigners(installed) ?: return false
+        val archiveInfo = archive.signingInfo ?: return false
+        if (archiveInfo.hasMultipleSigners()) {
+            return currentSigners(archive) == installedSigners
+        }
+        // One signer, possibly rotated: the installed signer must be in the update's signing history.
+        val history = archiveInfo.signingCertificateHistory?.map { digest(it.toByteArray()) }?.toSet() ?: return false
+        installedSigners.all { it in history }
+    }.getOrElse {
+        Timber.w(it, "Couldn't check the update's signature")
+        false
+    }
+
+    private fun currentSigners(info: PackageInfo): Set<String>? =
+        info.signingInfo?.apkContentsSigners?.map { digest(it.toByteArray()) }?.toSet()?.takeIf { it.isNotEmpty() }
+
+    private fun digest(bytes: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
     fun canInstall(context: Context): Boolean = runCatching {
         context.packageManager.canRequestPackageInstalls()
@@ -124,6 +191,7 @@ object AppUpdater {
         }
     }
 
+    /** Installs an APK that [download] returned, which has already been verified. */
     fun install(context: Context, apkFile: File) {
         if (!canInstall(context)) {
             openInstallPermissionSettings(context)

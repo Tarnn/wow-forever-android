@@ -555,8 +555,12 @@ public class InputControlsView extends View {
     protected void onDetachedFromWindow() {
         cancelTouchRouting();
         gyroController.onDetachedFromWindow();
-        if (mouseMoveTimer != null)
+        if (mouseMoveTimer != null) {
             mouseMoveTimer.cancel();
+            // A cancelled Timer can't be rescheduled: clear it, so a later reattach (e.g. the layout rebuilt after a
+            // fold or rotation) creates a new one and mouse-move bindings keep working.
+            mouseMoveTimer = null;
+        }
         super.onDetachedFromWindow();
     }
 
@@ -1470,7 +1474,11 @@ public class InputControlsView extends View {
                                 touchpadPointers.size() > 0
                         );
                     }
-                    if (!handled) {
+                    // In tabletop layout the touchpad ends at the fold, and a touch below it that misses the controls
+                    // must not reach the game (it would click the game's bottom edge).
+                    boolean belowTouchpad = touchpadView.getHeight() > 0 && touchpadView.getHeight() < getHeight()
+                            && y >= touchpadView.getHeight();
+                    if (!handled && !belowTouchpad) {
                         if (!lookThroughPointerState.isActive()) {
                             touchpadPointers.put(pointerId, true);
                             touchpadView.onTouchEvent(event);

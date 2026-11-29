@@ -23,9 +23,12 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.TabletAndroid
+import androidx.compose.material.icons.filled.Thermostat
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -57,10 +60,14 @@ import app.gamenative.ui.theme.WowError
 import app.gamenative.ui.theme.WowGold
 import app.gamenative.ui.theme.WowMuted
 import app.gamenative.ui.theme.WowSubtle
+import app.gamenative.ui.screen.xserver.parseScreenSize
 import app.gamenative.ui.util.SnackbarManager
 import app.gamenative.utils.AppUpdater
+import app.gamenative.utils.Foldable
+import app.gamenative.utils.isScreenShapeMismatch
 import app.gamenative.utils.StorageUtils
 import app.gamenative.utils.renderReleaseNotes
+import app.gamenative.utils.tabletopSize
 import com.winlator.container.Container
 import com.winlator.container.ContainerManager
 import com.winlator.contents.ContentProfile
@@ -78,6 +85,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import timber.log.Timber
@@ -86,7 +95,18 @@ import java.io.IOException
 
 object WoWLauncherState {
     var shouldAutoLaunch = true
+
+    /**
+     * True from handing a launch off to [app.gamenative.ui.preLaunchApp] until it finishes (first-run downloads and the
+     * Windows environment install can take minutes, under a loading dialog on top of the launcher). The launcher must
+     * not treat a resume during that time as "back from the game" and remove the login.txt the launch just wrote.
+     */
+    @Volatile
+    var preLaunching = false
 }
+
+/** One launch preparation at a time: a cancelled one keeps running until its blocking file work is done. */
+private val prepareMutex = Mutex()
 
 private const val CONTAINER_ID = "wow_forever"
 private const val READY_STATUS = "Ready to launch"
@@ -108,7 +128,14 @@ fun WoWForeverScreen(
     var browserLogin by remember { mutableStateOf(BattleNetBrowserLogin.enabled(context)) }
     var region by remember(gamePath, files) { mutableStateOf(GameRegion.current(context, gamePath)) }
     var resolution by remember { mutableStateOf(RenderResolution.current(context, gpu.screenSize)) }
+    // Foldables only: which screen the game is shaped for, and tabletop (half-folded) play.
+    val hinge by Foldable.hinge.collectAsState()
+    val isFoldable = remember(hinge) { Foldable.isFoldable(context) }
+    var screenFit by remember(isFoldable) { mutableStateOf(ScreenFit.current(context)) }
+    var tabletopMode by remember { mutableStateOf(TabletopMode.enabled(context)) }
+    var heatGuard by remember { mutableStateOf(HeatGuard.enabled(context)) }
     var showLoginDialog by remember { mutableStateOf(false) }
+    var showAddonsDialog by remember { mutableStateOf(false) }
     var statusText by remember { mutableStateOf(READY_STATUS) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var showStoragePermissionDialog by remember { mutableStateOf(false) }
@@ -208,7 +235,7 @@ fun WoWForeverScreen(
     }
 
     fun launchGame() {
-        if (isLaunching || files.isWrongGame) return
+        if (isLaunching || files.isWrongGame || WoWLauncherState.preLaunching) return
         if (!files.hasStorageAccess) {
             showStoragePermissionDialog = true
             return
@@ -219,12 +246,19 @@ fun WoWForeverScreen(
 
         launchJob = scope.launch {
             try {
-                val screenSize = fitScreenSizeToWindow(context, resolution.size)
-                val containerId = withContext(Dispatchers.IO) {
-                    prepareLaunch(context, File(gamePath), gpu, screenSize) { msg ->
-                        scope.launch(Dispatchers.Main) { statusText = msg }
+                val screenSize = fitScreenSizeToWindow(context, resolution.size, screenFit)
+                screenFitHint(context, screenSize, screenFit)?.let(SnackbarManager::show)
+                // Pausing cancels this coroutine, but blocking file work inside withContext runs to its end, so a
+                // second launch waits for it rather than racing it on the same container and files.
+                val containerId = prepareMutex.withLock {
+                    withContext(Dispatchers.IO) {
+                        prepareLaunch(context, File(gamePath), gpu, screenSize) { msg ->
+                            scope.launch(Dispatchers.Main) { statusText = msg }
+                        }
                     }
                 }
+                // Only now, and only if this launch wasn't cancelled meanwhile, is the password put on disk.
+                withContext(Dispatchers.IO) { prepareLogin(context, File(gamePath)) }
                 statusText = "Booting into World of Warcraft..."
                 onLaunch(containerId)
             } catch (e: CancellationException) {
@@ -246,9 +280,12 @@ fun WoWForeverScreen(
         // Storage access may have just been granted, which can reveal an install that was invisible before.
         if (!isUpdating && !isLaunching) gamePath = GamePath.load(context)
         checkFiles()
-        isLaunching = false
-        statusText = READY_STATUS
-        BattleNetSignIn.removeLoginFile(File(gamePath))
+        // A resume while the handed-off launch is still installing isn't a return from the game.
+        if (!WoWLauncherState.preLaunching) {
+            isLaunching = false
+            statusText = READY_STATUS
+            BattleNetSignIn.removeLoginFile(File(gamePath))
+        }
         if (versionStatus == null && !WoWLauncherState.shouldAutoLaunch) {
             checkVersionStatus()
         }
@@ -420,6 +457,9 @@ fun WoWForeverScreen(
     ) {
         Column(
             modifier = Modifier
+                // A Fold's inner screen is over 800dp wide: keep the cards a readable width there.
+                .align(Alignment.TopCenter)
+                .widthIn(max = 760.dp)
                 .fillMaxSize()
                 .verticalScroll(scrollState),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -502,7 +542,7 @@ fun WoWForeverScreen(
 
                     Text(text = "Target Path: $gamePath", fontSize = 11.sp, color = WowSubtle, maxLines = 2)
 
-                    Row {
+                    FlowRow {
                         OptionMenu("Region: ${region.label}", Icons.Default.Public, GameRegion.entries, region, { it.label }, !isLaunching && !isUpdating) {
                             GameRegion.save(context, it)
                             region = it
@@ -514,6 +554,55 @@ fun WoWForeverScreen(
                             RenderResolution.save(context, it)
                             resolution = it
                         }
+                        OptionMenu(
+                            "Heat guard: ${if (heatGuard) "On" else "Off"}",
+                            Icons.Default.Thermostat,
+                            listOf(true, false),
+                            heatGuard,
+                            { if (it) "On (30 FPS when the phone is hot)" else "Off" },
+                            !isLaunching,
+                        ) {
+                            HeatGuard.save(context, it)
+                            heatGuard = it
+                        }
+                        if (isFoldable) {
+                            OptionMenu(
+                                "Fit: ${screenFit.label}",
+                                Icons.Default.TabletAndroid,
+                                ScreenFit.entries,
+                                screenFit,
+                                { it.label },
+                                !isLaunching,
+                            ) {
+                                ScreenFit.save(context, it)
+                                screenFit = it
+                                // Tabletop shaping only pays off if the game moves above the fold.
+                                if (it == ScreenFit.TABLETOP && !tabletopMode) {
+                                    TabletopMode.save(context, true)
+                                    tabletopMode = true
+                                }
+                            }
+                            OptionMenu(
+                                "Tabletop: ${if (tabletopMode) "On" else "Off"}",
+                                Icons.Default.TabletAndroid,
+                                listOf(true, false),
+                                tabletopMode,
+                                { if (it) "On" else "Off" },
+                                !isLaunching,
+                            ) {
+                                TabletopMode.save(context, it)
+                                tabletopMode = it
+                            }
+                        }
+                    }
+                    if (isFoldable) {
+                        val tabletopHint = " Tabletop: half-fold the phone with the fold across the screen and the game moves above it."
+                        Text(
+                            text = screenFit.description + if (tabletopMode) tabletopHint else "",
+                            fontSize = 11.sp,
+                            color = WowSubtle,
+                            lineHeight = 15.sp,
+                        )
                     }
 
                     longUptimeDays()?.let { days ->
@@ -708,6 +797,9 @@ fun WoWForeverScreen(
                             LinkButton("Add-on", Icons.Default.Extension, enabled = !isLaunching && !isUpdating) {
                                 addonPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
                             }
+                            LinkButton("Questing add-ons", Icons.Default.Map, enabled = !isLaunching && !isUpdating) {
+                                showAddonsDialog = true
+                            }
                         }
                         LinkButton(
                             text = "Password login",
@@ -749,6 +841,15 @@ fun WoWForeverScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
         }
+    }
+
+    if (showAddonsDialog) {
+        RecommendedAddonsDialog(
+            addonsDir = File(gamePath, "$FLAVOR_DIR/Interface/AddOns"),
+            enabled = files.hasStorageAccess && !files.needsInstall && !isLaunching && !isUpdating,
+            onStorageDenied = ::denyStorageAccess,
+            onDismiss = { showAddonsDialog = false },
+        )
     }
 
     if (showLoginDialog) {
@@ -994,6 +1095,69 @@ enum class GameRegion(val label: String) {
     }
 }
 
+/**
+ * Which screen of a foldable the game is shaped for. The game's screen can't change size once it's running, so a game
+ * started on a Fold's cover screen keeps the cover's tall-and-narrow shape, with wide black bars, after unfolding.
+ */
+enum class ScreenFit(val label: String, val description: String) {
+    CURRENT("This screen", "The game is shaped for the screen it starts on."),
+    UNFOLDED("Unfolded", "The game is shaped for the unfolded screen, even when started folded."),
+    FOLDED("Folded", "The game is shaped for the cover screen, even when started unfolded."),
+    TABLETOP("Tabletop", "The game is shaped for the half above the fold, for playing half-folded."),
+    ;
+
+    /** The window size ("WxH") to shape the game for, or null for the current window: that screen isn't known yet. */
+    fun targetSize(context: Context): String? = when (this) {
+        CURRENT -> null
+        UNFOLDED -> Foldable.unfoldedSize(context)
+        FOLDED -> Foldable.foldedSize(context)
+        TABLETOP -> Foldable.unfoldedSize(context)?.let(::tabletopSize)
+    }
+
+    companion object {
+        private const val KEY_SCREEN_FIT = "screen_fit"
+
+        /** Foldables default to the unfolded screen: the app is often opened folded, then played unfolded. */
+        fun current(context: Context): ScreenFit =
+            prefs(context).getString(KEY_SCREEN_FIT, null)?.let { saved -> entries.firstOrNull { it.name == saved } }
+                ?: if (Foldable.isFoldable(context)) UNFOLDED else CURRENT
+
+        fun save(context: Context, fit: ScreenFit) {
+            prefs(context).edit().putString(KEY_SCREEN_FIT, fit.name).apply()
+        }
+    }
+}
+
+/**
+ * Tabletop play on a foldable: half-folded like a laptop with the fold across the screen, the game moves to the area
+ * above the fold, and the bottom half is left to the on-screen controls. Off by default, since it also lets the game
+ * turn to portrait, which on a Fold's inner screen is the way round that puts the fold across it.
+ */
+object TabletopMode {
+    private const val KEY_TABLETOP = "tabletop_mode"
+
+    fun enabled(context: Context): Boolean = prefs(context).getBoolean(KEY_TABLETOP, false)
+
+    fun save(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_TABLETOP, enabled).apply()
+    }
+}
+
+/**
+ * Caps the game at 30 FPS while Android reports the phone as hot (thermal status SEVERE), until it has cooled back down.
+ * Thin phones like the Fold 7 otherwise throttle hard and stutter; a steady 30 is smoother than a throttled 60. On by
+ * default. The game is always capped low while it can't be seen, whatever this is set to.
+ */
+object HeatGuard {
+    private const val KEY_HEAT_GUARD = "heat_guard"
+
+    fun enabled(context: Context): Boolean = prefs(context).getBoolean(KEY_HEAT_GUARD, true)
+
+    fun save(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_HEAT_GUARD, enabled).apply()
+    }
+}
+
 /** The 16:9 render budget, before it's reshaped to the window's aspect ratio. Defaults to the GPU profile's size. */
 enum class RenderResolution(val size: String, val label: String) {
     HD("1280x720", "720p"), HD_PLUS("1600x900", "900p"), FULL_HD("1920x1080", "1080p");
@@ -1195,7 +1359,7 @@ private fun CheckItem(label: String, ready: Boolean) {
 
 private class StorageAccessDeniedException(cause: Throwable) : Exception(cause)
 
-private fun Throwable.isPermissionDenied() =
+internal fun Throwable.isPermissionDenied() =
     message?.let { "EPERM" in it || "Operation not permitted" in it } == true
 
 private const val DEFAULT_DRIVER = "Turnip-WoW-scheduler-test"
@@ -1236,14 +1400,33 @@ private data class GpuProfile(val driver: String, val tuDebug: String, val scree
  * Reshapes the GPU's 16:9 render budget to the current window's aspect ratio so the game fills
  * non-16:9 screens (e.g. a foldable's near-square inner display) instead of being letterboxed.
  * The pixel count stays the same as [baseSize], so GPU cost matches the 16:9 default.
+ * On a foldable, [fit] can name the other screen instead, once the app has been open on it.
  */
-private fun fitScreenSizeToWindow(context: Context, baseSize: String): String {
-    val (windowWidth, windowHeight) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+private fun fitScreenSizeToWindow(context: Context, baseSize: String, fit: ScreenFit): String {
+    fit.targetSize(context)?.let(::parseScreenSize)?.let { (width, height) -> return fitScreenSize(baseSize, width, height) }
+    val (windowWidth, windowHeight) = currentWindowSize(context)
+    return fitScreenSize(baseSize, windowWidth, windowHeight)
+}
+
+private fun currentWindowSize(context: Context): Pair<Int, Int> =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
         context.getSystemService(WindowManager::class.java).currentWindowMetrics.bounds.let { it.width() to it.height() }
     } else {
         context.resources.displayMetrics.let { it.widthPixels to it.heightPixels }
     }
-    return fitScreenSize(baseSize, windowWidth, windowHeight)
+
+/** What to tell a player launching on a screen the game wasn't shaped for by [fit], so the black bars make sense. */
+private fun screenFitHint(context: Context, screenSize: String, fit: ScreenFit): String? {
+    if (fit == ScreenFit.CURRENT) return null
+    val (gameWidth, gameHeight) = parseScreenSize(screenSize) ?: return null
+    val (windowWidth, windowHeight) = currentWindowSize(context)
+    if (!isScreenShapeMismatch(gameWidth, gameHeight, windowWidth, windowHeight)) return null
+    return when (fit) {
+        ScreenFit.UNFOLDED -> "WoW is shaped for the unfolded screen: unfold the phone to fill it, or set Fit to This screen."
+        ScreenFit.FOLDED -> "WoW is shaped for the cover screen: fold the phone to fill it, or set Fit to This screen."
+        ScreenFit.TABLETOP -> "WoW is shaped for tabletop: half-fold the phone with the fold across the screen."
+        ScreenFit.CURRENT -> null
+    }
 }
 
 internal fun fitScreenSize(baseSize: String, windowWidth: Int, windowHeight: Int): String {
@@ -1288,7 +1471,14 @@ private fun prepareLaunch(context: Context, gameRoot: File, gpu: GpuProfile, scr
         container.saveData()
     }
     check(containerManager.hasContainer(CONTAINER_ID)) { "Container creation failed. Check system storage and logs." }
-    // Written last, so the password isn't on disk during the client download or container setup.
+    return CONTAINER_ID
+}
+
+/**
+ * The login for this launch: login.txt for the saved password login, or none for browser login. Run after
+ * [prepareLaunch], so the password isn't on disk during the client download or container setup.
+ */
+private fun prepareLogin(context: Context, gameRoot: File) {
     if (BattleNetBrowserLogin.enabled(context)) {
         // Even an empty login.txt can select the password path instead of the launcher session.
         BattleNetSignIn.removeLoginFile(gameRoot)
@@ -1298,7 +1488,6 @@ private fun prepareLaunch(context: Context, gameRoot: File, gpu: GpuProfile, scr
             BattleNetSignIn.startLoginWatcher(gameRoot)
         }
     }
-    return CONTAINER_ID
 }
 
 private fun containerConfig(gameRoot: File, gpu: GpuProfile, screenSize: String, identity: WowMachineIdentity): JSONObject {
