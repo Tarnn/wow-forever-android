@@ -2561,6 +2561,7 @@ fun XServerScreen(
             PluviaApp.radialMenuCoordinator?.bindInputControlsView(icView)
 
             xServerView.getxServer().winHandler.setInputControlsView(PluviaApp.inputControlsView)
+            requestUnbufferedControllerInput(xServerView as? View, PluviaApp.touchpadView, icView)
 
             // Add InputControlsView (portrait: inside fixed-height container at bottom; landscape: overlay)
             if (isPortrait) {
