@@ -1544,6 +1544,10 @@ fun XServerScreen(
 
     DisposableEffect(Unit) {
         val inputManager = context.getSystemService(Context.INPUT_SERVICE) as InputManager
+        // Reattach Wine's pad when a controller gets its slot after ControllerManager's settle delay.
+        val stopSlotRefresh = refreshOnControllerSlotChanges(ControllerManager.getInstance(), { view.post(it) }) {
+            if (!isExiting.get()) xServerView?.getxServer()?.winHandler?.refreshControllerMappingsForHotplug()
+        }
 
         val deviceListener = object : InputManager.InputDeviceListener {
             override fun onInputDeviceAdded(deviceId: Int) {
@@ -1573,6 +1577,7 @@ fun XServerScreen(
 
         onDispose {
             inputManager.unregisterInputDeviceListener(deviceListener)
+            stopSlotRefresh()
         }
     }
 
