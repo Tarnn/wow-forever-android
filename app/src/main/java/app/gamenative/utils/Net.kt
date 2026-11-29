@@ -2,6 +2,7 @@ package app.gamenative.utils
 
 import java.io.File
 import java.io.IOException
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -69,19 +70,62 @@ object Net {
         }
     }
 
+    /** Lowercase hex SHA-256 of [file]. */
+    fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                digest.update(buf, 0, n)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    /**
+     * SHA-256 of the runtime files this app fetches from GameNative's servers, as they were when this build was made.
+     * The Linux root filesystem and container files run as this app, so a changed or tampered copy is refused rather
+     * than installed. A file GameNative replaces later fails here until its new hash is added.
+     */
+    internal val PINNED_SHA256 = mapOf(
+        "imagefs_bionic.txz" to "368db62bfc58b72c97e5169bda9aa64d4246f07964c447e27c79a065e7e9c48b",
+        "container_files/extras.tzst" to "d47d2c0e12f4f59beb3e4a80ed9e7373a15fc7cc796d406fd6f18d0f58249184",
+        "container_files/container_pattern_common_20260821.tzst" to "c62311ac7a10a149f33cd1b2fcdf9f79c8a6b35d8b46066b33108c003b7e85c6",
+        "container_files/container_pattern_gamenative.tzst" to "f19a9e7280df753c0ea197ca8aaee46aa31de9ee2d7e59de3a5870132d0001fd",
+        "container_files/proton-9.0-x86_64_container_pattern.tzst" to "fa25987a3ba4f1b951bd1161f9a65a9450f0b72b87583fd3d9971d92c63a9608",
+        "container_files/proton-9.0-arm64ec_container_pattern.tzst" to "9826ac61405f641ca8326335208c3e1ed5cec107f4b0354f813825ec398b841b",
+    )
+
+    private suspend fun fetchVerified(url: String, fileName: String, dest: File, onProgress: (Float) -> Unit) {
+        fetchFile(url, dest, onProgress)
+        val expected = PINNED_SHA256[fileName]
+        if (expected == null) {
+            Timber.w("No pinned SHA-256 for $fileName; installing it unverified")
+            return
+        }
+        val actual = sha256(dest)
+        if (actual != expected) {
+            dest.delete()
+            throw IntegrityException("$fileName from the download server doesn't match this build's pinned SHA-256, so it wasn't installed")
+        }
+    }
+
     suspend fun fetchFileWithFallback(
         fileName: String,
         dest: File,
         onProgress: (Float) -> Unit,
     ) = withContext(Dispatchers.IO) {
         try {
-            fetchFile("https://downloads.gamenative.app/$fileName", dest, onProgress)
+            fetchVerified("https://downloads.gamenative.app/$fileName", fileName, dest, onProgress)
         } catch (e: Exception) {
             Timber.w(e, "Primary download failed; retrying with fallback URL")
             try {
-                fetchFile("https://pub-9fcd5294bd0d4b85a9d73615bf98f3b5.r2.dev/$fileName", dest, onProgress)
+                fetchVerified("https://pub-9fcd5294bd0d4b85a9d73615bf98f3b5.r2.dev/$fileName", fileName, dest, onProgress)
             } catch (e2: Exception) {
                 dest.delete()
+                if (e2 is IntegrityException) throw e2
                 throw IOException(
                     "Failed to download $fileName. Please check your network connection or try a VPN.",
                     e2,
@@ -90,3 +134,6 @@ object Net {
         }
     }
 }
+
+/** A download whose content isn't what this build expects. */
+class IntegrityException(message: String) : IOException(message)

@@ -49,6 +49,9 @@ android {
         versionName = "2.4.7"
 
         buildConfigField("boolean", "GOLD", "false")
+        // GitHub repository (owner/name) whose latest release the in-app updater offers. Only releases signed with
+        // the same key as the installed app are installed.
+        buildConfigField("String", "UPDATE_REPO", "\"Tarnn/wow-forever-android\"")
         val iconValue = "@mipmap/ic_launcher"
         val iconRoundValue = "@mipmap/ic_launcher_round"
         manifestPlaceholders.putAll(
@@ -195,6 +198,8 @@ dependencies {
     // Support
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
+    // Foldables: the fold's position and posture (Galaxy Z Fold tabletop mode, inner/cover screen sizes)
+    implementation(libs.androidx.window)
     implementation(libs.datastore.preferences)
     implementation(libs.jetbrains.kotlinx.json)
     implementation(libs.kotlin.coroutines)

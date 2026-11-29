@@ -178,6 +178,12 @@ public abstract class TarCompressorUtils {
                 if(isMacPrefixFile(entryName, fileName))
                     continue;
 
+                // An entry with a ".." segment would be written outside the destination (path traversal).
+                if (escapesDestination(entryName)) {
+                    Log.w("TarCompressorUtils", "Skipping unsafe archive entry " + entryName);
+                    continue;
+                }
+
                 File file = new File(destination, entryName);
 
                 if (onExtractFileListener != null) {
@@ -208,6 +214,13 @@ public abstract class TarCompressorUtils {
             e.printStackTrace();
             return false;
         }
+    }
+
+    static boolean escapesDestination(String entryName) {
+        for (String part : entryName.replace('\\', '/').split("/")) {
+            if (part.equals("..")) return true;
+        }
+        return false;
     }
 
     //! Detects Mac Prefixes - Some builds are done with Macs and it trips up extraction algorithm

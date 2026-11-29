@@ -5,6 +5,7 @@ import app.gamenative.ui.screen.wow.auth.BattleNetBrowserLogin
 import android.app.Activity
 import android.content.Context
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.SystemClock
 import android.util.Log
@@ -50,6 +51,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -68,6 +70,7 @@ import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.pointerInteropFilter
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -108,10 +111,16 @@ import app.gamenative.ui.data.PerformanceHudConfig
 import app.gamenative.ui.data.PerformanceHudSize
 import app.gamenative.ui.data.XServerState
 import app.gamenative.GameSessionService
+import app.gamenative.ui.screen.wow.TabletopMode
 import app.gamenative.ui.screen.wow.WowMachineIdentity
 import app.gamenative.ui.widget.PerformanceHudView
 import app.gamenative.utils.AssetUtils
 import app.gamenative.utils.ContainerUtils
+import app.gamenative.utils.Foldable
+import app.gamenative.utils.Hinge
+import app.gamenative.utils.isScreenShapeMismatch
+import app.gamenative.utils.landscapeSize
+import app.gamenative.utils.tabletopGameHeight
 import app.gamenative.utils.downloader.CoreDriverDownloader
 import app.gamenative.utils.LsfgQuickMenuHelper
 import app.gamenative.utils.LsfgVkManager
@@ -267,6 +276,8 @@ private data class XServerViewReleaseBinding(
     var gameHost: FrameLayout? = null,
     var gameHostLayoutListener: OnLayoutChangeListener? = null,
     val screenWidth: Int,
+    /** The fold while tabletop mode may move the game above it, else null. */
+    var tabletopHinge: Hinge? = null,
 )
 
 private data class ControllerSlotUiState(
@@ -351,6 +362,7 @@ private fun updatePortraitGameHostHeight(
     belowCutout: Boolean,
     screenWidth: Int,
     screenSize: String,
+    tabletopHinge: Hinge? = null,
 ) {
     val params = gameHost.layoutParams ?: return
     val host = gameHost.parent as? View
@@ -358,7 +370,18 @@ private fun updatePortraitGameHostHeight(
     if (host != null && host.paddingTop != topInset) {
         host.setPadding(host.paddingLeft, topInset, host.paddingRight, host.paddingBottom)
     }
-    val height = portraitGameHostHeight(
+    // Only while the game is drawn here: the external-display swap can move it to another screen.
+    val gameIsHere = (gameHost as? ViewGroup)?.let { group ->
+        (0 until group.childCount).any { group.getChildAt(it) === PluviaApp.xServerView }
+    } == true
+    val tabletopHeight = if (!isPortrait && host != null && gameIsHere) {
+        val location = IntArray(2)
+        host.getLocationInWindow(location)
+        tabletopGameHeight(tabletopHinge, location[1], host.height)
+    } else {
+        null
+    }
+    val height = tabletopHeight ?: portraitGameHostHeight(
         isPortrait,
         screenWidth,
         ((host?.height ?: 0) - topInset).coerceAtLeast(0),
@@ -367,6 +390,27 @@ private fun updatePortraitGameHostHeight(
     if (params.height != height) {
         params.height = height
         gameHost.layoutParams = params
+    }
+    if (!isPortrait && host is ViewGroup) updateTabletopHost(host, tabletopHeight)
+}
+
+/**
+ * Landscape layout in tabletop posture ([tabletopHeight] set): the game is confined to the area above the fold, so the
+ * touchpad, which maps touches to the game through its own size, gets the same height, and the area below the fold is
+ * black for the on-screen controls. A null [tabletopHeight] undoes both.
+ */
+private fun updateTabletopHost(host: ViewGroup, tabletopHeight: Int?) {
+    val touchpadHeight = tabletopHeight ?: ViewGroup.LayoutParams.MATCH_PARENT
+    PluviaApp.touchpadView?.takeIf { it.parent === host }?.let { touchpad ->
+        val params = touchpad.layoutParams
+        if (params != null && params.height != touchpadHeight) {
+            params.height = touchpadHeight
+            touchpad.layoutParams = params
+        }
+    }
+    val tabletop = tabletopHeight != null
+    if (tabletop != (host.background != null)) {
+        host.background = if (tabletop) ColorDrawable(Color.BLACK) else null
     }
 }
 
@@ -465,12 +509,44 @@ fun XServerScreen(
         PluviaApp.setActiveSuspendPolicy(suspendPolicy)
     }
 
+    // Foldables: the fold crossing the window (null when folded), and whether tabletop play may use it.
+    val hinge by Foldable.hinge.collectAsState()
+    val tabletopMode = remember { TabletopMode.enabled(context) }
+
     PluviaApp.events.emit(
         AndroidEvent.SetAllowedOrientation(
-            if (container.isPortraitMode) EnumSet.of(Orientation.PORTRAIT)
-            else PrefManager.allowedOrientation,
+            when {
+                container.isPortraitMode -> EnumSet.of(Orientation.PORTRAIT)
+                // Tabletop needs the fold across the screen, which on a Fold's inner screen means turning it to
+                // portrait, so let it rotate while unfolded.
+                tabletopMode && hinge != null -> EnumSet.of(Orientation.UNSPECIFIED)
+                else -> PrefManager.allowedOrientation
+            },
         ),
     )
+
+    // Folding or unfolding mid-game keeps the game's shape, which can leave wide black bars. Say once how to fix it.
+    val configuration = LocalConfiguration.current
+    var startWindowSize by remember { mutableStateOf<String?>(null) }
+    var screenShapeHintShown by remember { mutableStateOf(false) }
+    LaunchedEffect(configuration.screenWidthDp, configuration.screenHeightDp) {
+        if (screenShapeHintShown || !Foldable.isFoldable(context)) return@LaunchedEffect
+        val bounds = androidx.window.layout.WindowMetricsCalculator.getOrCreate().computeCurrentWindowMetrics(context).bounds
+        val window = landscapeSize(bounds.width(), bounds.height()) ?: return@LaunchedEffect
+        val started = startWindowSize
+        if (started == null) {
+            startWindowSize = window
+            return@LaunchedEffect
+        }
+        if (window == started) return@LaunchedEffect
+        val (gameWidth, gameHeight) = parseScreenSize(container.screenSize) ?: return@LaunchedEffect
+        if (isScreenShapeMismatch(gameWidth, gameHeight, bounds.width(), bounds.height())) {
+            screenShapeHintShown = true
+            SnackbarManager.show(
+                "WoW keeps the screen shape it started with. To fill this screen, change Fit in the launcher and restart the game.",
+            )
+        }
+    }
 
     val xServerState = rememberSaveable(stateSaver = XServerState.Saver) {
         mutableStateOf(
@@ -2293,6 +2369,7 @@ fun XServerScreen(
                         container.isPortraitBelowCutout,
                         screenWidth,
                         container.screenSize,
+                        binding.tabletopHinge,
                     )
                 }
                 frameLayout.addOnLayoutChangeListener(layoutListener)
@@ -2304,6 +2381,7 @@ fun XServerScreen(
                         container.isPortraitBelowCutout,
                         screenWidth,
                         container.screenSize,
+                        binding.tabletopHinge,
                     )
                 }
             }
@@ -2568,12 +2646,14 @@ fun XServerScreen(
             val binding = view.tag as? XServerViewReleaseBinding
             val gameHost = binding?.gameHost
             if (binding != null && gameHost != null) {
+                binding.tabletopHinge = hinge.takeIf { tabletopMode && !isPortrait }
                 updatePortraitGameHostHeight(
                     gameHost,
                     isPortrait,
                     container.isPortraitBelowCutout,
                     binding.screenWidth,
                     container.screenSize,
+                    binding.tabletopHinge,
                 )
             }
         },

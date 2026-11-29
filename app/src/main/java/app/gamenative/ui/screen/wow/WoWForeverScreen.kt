@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.TabletAndroid
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -57,10 +58,13 @@ import app.gamenative.ui.theme.WowError
 import app.gamenative.ui.theme.WowGold
 import app.gamenative.ui.theme.WowMuted
 import app.gamenative.ui.theme.WowSubtle
+import app.gamenative.ui.screen.xserver.parseScreenSize
 import app.gamenative.ui.util.SnackbarManager
 import app.gamenative.utils.AppUpdater
+import app.gamenative.utils.Foldable
 import app.gamenative.utils.StorageUtils
 import app.gamenative.utils.renderReleaseNotes
+import app.gamenative.utils.tabletopSize
 import com.winlator.container.Container
 import com.winlator.container.ContainerManager
 import com.winlator.contents.ContentProfile
@@ -108,6 +112,11 @@ fun WoWForeverScreen(
     var browserLogin by remember { mutableStateOf(BattleNetBrowserLogin.enabled(context)) }
     var region by remember(gamePath, files) { mutableStateOf(GameRegion.current(context, gamePath)) }
     var resolution by remember { mutableStateOf(RenderResolution.current(context, gpu.screenSize)) }
+    // Foldables only: which screen the game is shaped for, and tabletop (half-folded) play.
+    val hinge by Foldable.hinge.collectAsState()
+    val isFoldable = remember(hinge) { Foldable.isFoldable(context) }
+    var screenFit by remember(isFoldable) { mutableStateOf(ScreenFit.current(context)) }
+    var tabletopMode by remember { mutableStateOf(TabletopMode.enabled(context)) }
     var showLoginDialog by remember { mutableStateOf(false) }
     var statusText by remember { mutableStateOf(READY_STATUS) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -219,7 +228,7 @@ fun WoWForeverScreen(
 
         launchJob = scope.launch {
             try {
-                val screenSize = fitScreenSizeToWindow(context, resolution.size)
+                val screenSize = fitScreenSizeToWindow(context, resolution.size, screenFit)
                 val containerId = withContext(Dispatchers.IO) {
                     prepareLaunch(context, File(gamePath), gpu, screenSize) { msg ->
                         scope.launch(Dispatchers.Main) { statusText = msg }
@@ -420,6 +429,9 @@ fun WoWForeverScreen(
     ) {
         Column(
             modifier = Modifier
+                // A Fold's inner screen is over 800dp wide: keep the cards a readable width there.
+                .align(Alignment.TopCenter)
+                .widthIn(max = 760.dp)
                 .fillMaxSize()
                 .verticalScroll(scrollState),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -502,7 +514,7 @@ fun WoWForeverScreen(
 
                     Text(text = "Target Path: $gamePath", fontSize = 11.sp, color = WowSubtle, maxLines = 2)
 
-                    Row {
+                    FlowRow {
                         OptionMenu("Region: ${region.label}", Icons.Default.Public, GameRegion.entries, region, { it.label }, !isLaunching && !isUpdating) {
                             GameRegion.save(context, it)
                             region = it
@@ -514,6 +526,44 @@ fun WoWForeverScreen(
                             RenderResolution.save(context, it)
                             resolution = it
                         }
+                        if (isFoldable) {
+                            OptionMenu(
+                                "Fit: ${screenFit.label}",
+                                Icons.Default.TabletAndroid,
+                                ScreenFit.entries,
+                                screenFit,
+                                { it.label },
+                                !isLaunching,
+                            ) {
+                                ScreenFit.save(context, it)
+                                screenFit = it
+                                // Tabletop shaping only pays off if the game moves above the fold.
+                                if (it == ScreenFit.TABLETOP && !tabletopMode) {
+                                    TabletopMode.save(context, true)
+                                    tabletopMode = true
+                                }
+                            }
+                            OptionMenu(
+                                "Tabletop: ${if (tabletopMode) "On" else "Off"}",
+                                Icons.Default.TabletAndroid,
+                                listOf(true, false),
+                                tabletopMode,
+                                { if (it) "On" else "Off" },
+                                !isLaunching,
+                            ) {
+                                TabletopMode.save(context, it)
+                                tabletopMode = it
+                            }
+                        }
+                    }
+                    if (isFoldable) {
+                        val tabletopHint = " Tabletop: half-fold the phone with the fold across the screen and the game moves above it."
+                        Text(
+                            text = screenFit.description + if (tabletopMode) tabletopHint else "",
+                            fontSize = 11.sp,
+                            color = WowSubtle,
+                            lineHeight = 15.sp,
+                        )
                     }
 
                     longUptimeDays()?.let { days ->
@@ -994,6 +1044,54 @@ enum class GameRegion(val label: String) {
     }
 }
 
+/**
+ * Which screen of a foldable the game is shaped for. The game's screen can't change size once it's running, so a game
+ * started on a Fold's cover screen keeps the cover's tall-and-narrow shape, with wide black bars, after unfolding.
+ */
+enum class ScreenFit(val label: String, val description: String) {
+    CURRENT("This screen", "The game is shaped for the screen it starts on."),
+    UNFOLDED("Unfolded", "The game is shaped for the unfolded screen, even when started folded."),
+    FOLDED("Folded", "The game is shaped for the cover screen, even when started unfolded."),
+    TABLETOP("Tabletop", "The game is shaped for the half above the fold, for playing half-folded."),
+    ;
+
+    /** The window size ("WxH") to shape the game for, or null for the current window: that screen isn't known yet. */
+    fun targetSize(context: Context): String? = when (this) {
+        CURRENT -> null
+        UNFOLDED -> Foldable.unfoldedSize(context)
+        FOLDED -> Foldable.foldedSize(context)
+        TABLETOP -> Foldable.unfoldedSize(context)?.let(::tabletopSize)
+    }
+
+    companion object {
+        private const val KEY_SCREEN_FIT = "screen_fit"
+
+        /** Foldables default to the unfolded screen: the app is often opened folded, then played unfolded. */
+        fun current(context: Context): ScreenFit =
+            prefs(context).getString(KEY_SCREEN_FIT, null)?.let { saved -> entries.firstOrNull { it.name == saved } }
+                ?: if (Foldable.isFoldable(context)) UNFOLDED else CURRENT
+
+        fun save(context: Context, fit: ScreenFit) {
+            prefs(context).edit().putString(KEY_SCREEN_FIT, fit.name).apply()
+        }
+    }
+}
+
+/**
+ * Tabletop play on a foldable: half-folded like a laptop with the fold across the screen, the game moves to the area
+ * above the fold, and the bottom half is left to the on-screen controls. Off by default, since it also lets the game
+ * turn to portrait, which on a Fold's inner screen is the way round that puts the fold across it.
+ */
+object TabletopMode {
+    private const val KEY_TABLETOP = "tabletop_mode"
+
+    fun enabled(context: Context): Boolean = prefs(context).getBoolean(KEY_TABLETOP, false)
+
+    fun save(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_TABLETOP, enabled).apply()
+    }
+}
+
 /** The 16:9 render budget, before it's reshaped to the window's aspect ratio. Defaults to the GPU profile's size. */
 enum class RenderResolution(val size: String, val label: String) {
     HD("1280x720", "720p"), HD_PLUS("1600x900", "900p"), FULL_HD("1920x1080", "1080p");
@@ -1236,8 +1334,10 @@ private data class GpuProfile(val driver: String, val tuDebug: String, val scree
  * Reshapes the GPU's 16:9 render budget to the current window's aspect ratio so the game fills
  * non-16:9 screens (e.g. a foldable's near-square inner display) instead of being letterboxed.
  * The pixel count stays the same as [baseSize], so GPU cost matches the 16:9 default.
+ * On a foldable, [fit] can name the other screen instead, once the app has been open on it.
  */
-private fun fitScreenSizeToWindow(context: Context, baseSize: String): String {
+private fun fitScreenSizeToWindow(context: Context, baseSize: String, fit: ScreenFit): String {
+    fit.targetSize(context)?.let(::parseScreenSize)?.let { (width, height) -> return fitScreenSize(baseSize, width, height) }
     val (windowWidth, windowHeight) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
         context.getSystemService(WindowManager::class.java).currentWindowMetrics.bounds.let { it.width() to it.height() }
     } else {
