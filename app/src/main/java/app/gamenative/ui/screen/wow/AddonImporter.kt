@@ -10,7 +10,11 @@ import java.util.zip.ZipFile
  */
 internal object AddonImporter {
     // Flavor suffixes on .toc names, e.g. "Details_Mainline.toc" belongs to the "Details" folder.
-    private val FLAVOR_SUFFIX = Regex("[_-](Mainline|Classic|Vanilla|TBC|BCC|Wrath|WOTLKC|Cata|Mists|Standard)$", RegexOption.IGNORE_CASE)
+    // WoW Forever reads "_Forever" (and "_Camelot", its internal name) before "_Mainline".
+    private val FLAVOR_SUFFIX = Regex(
+        "[_-](Forever|Camelot|Mainline|Classic|Vanilla|TBC|BCC|Wrath|WOTLKC|Cata|Mists|Standard)$",
+        RegexOption.IGNORE_CASE,
+    )
 
     /**
      * Extracts every add-on in [zip] into [addonsDir], replacing an existing copy of each, and returns their folder
@@ -35,14 +39,25 @@ internal object AddonImporter {
         roots.forEach { (dir, name) ->
             val target = File(base, name).canonicalFile
             if (target.parentFile != base) throw IOException("Invalid add-on name: $name")
-            target.deleteRecursively()
-            val prefix = if (dir.isEmpty()) "" else "$dir/"
-            files.filter { it.name.startsWith(prefix) }.forEach { entry ->
-                val dest = File(target, entry.name.removePrefix(prefix)).canonicalFile
-                // Rejects entries like "../../x" that would write outside the add-on folder.
-                if (!dest.path.startsWith(target.path + File.separator)) throw IOException("Invalid path in zip: ${entry.name}")
-                dest.parentFile?.mkdirs()
-                archive.getInputStream(entry).use { input -> dest.outputStream().use { input.copyTo(it) } }
+            // Unpacked next to it first, so a bad entry or a full disk leaves the installed copy as it was. WoW
+            // ignores the staging folder: its name doesn't match any .toc in it.
+            val staging = File(base, ".$name.installing")
+            staging.deleteRecursively()
+            try {
+                val prefix = if (dir.isEmpty()) "" else "$dir/"
+                files.filter { it.name.startsWith(prefix) }.forEach { entry ->
+                    val dest = File(staging, entry.name.removePrefix(prefix)).canonicalFile
+                    // Rejects entries like "../../x" that would write outside the add-on folder.
+                    if (!dest.path.startsWith(staging.canonicalPath + File.separator)) throw IOException("Invalid path in zip: ${entry.name}")
+                    dest.parentFile?.mkdirs()
+                    archive.getInputStream(entry).use { input -> dest.outputStream().use { input.copyTo(it) } }
+                }
+                target.deleteRecursively()
+                if (!staging.renameTo(target)) {
+                    staging.copyRecursively(target, overwrite = true)
+                }
+            } finally {
+                staging.deleteRecursively()
             }
         }
         roots.values.sorted()

@@ -83,4 +83,24 @@ class AddonImporterTest {
         assertThrows(IOException::class.java) { AddonImporter.install(zip("Evil/Evil.toc", "Evil/../../escaped.lua"), addonsDir) }
         assertFalse(File(tempFolder.root, "escaped.lua").exists())
     }
+
+    @Test
+    fun install_stripsTheForeverFlavorSuffixFromARootToc() {
+        val installed = AddonImporter.install(zip("Foo_Forever.toc", "Foo.lua"), addonsDir)
+
+        assertEquals(listOf("Foo"), installed)
+        assertTrue(File(addonsDir, "Foo/Foo.lua").isFile)
+    }
+
+    @Test
+    fun install_keepsTheInstalledCopyWhenTheZipIsBad() {
+        AddonImporter.install(zip("Bar/Bar.toc", "Bar/old.lua"), addonsDir)
+
+        assertThrows(IOException::class.java) {
+            AddonImporter.install(zip("Bar/Bar.toc", "Bar/../../escape.lua"), addonsDir)
+        }
+
+        assertTrue(File(addonsDir, "Bar/old.lua").isFile)
+        assertFalse(File(addonsDir, ".Bar.installing").exists())
+    }
 }

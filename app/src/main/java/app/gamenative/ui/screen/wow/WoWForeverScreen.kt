@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
@@ -134,6 +135,7 @@ fun WoWForeverScreen(
     var tabletopMode by remember { mutableStateOf(TabletopMode.enabled(context)) }
     var heatGuard by remember { mutableStateOf(HeatGuard.enabled(context)) }
     var showLoginDialog by remember { mutableStateOf(false) }
+    var showAddonsDialog by remember { mutableStateOf(false) }
     var statusText by remember { mutableStateOf(READY_STATUS) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var showStoragePermissionDialog by remember { mutableStateOf(false) }
@@ -795,6 +797,9 @@ fun WoWForeverScreen(
                             LinkButton("Add-on", Icons.Default.Extension, enabled = !isLaunching && !isUpdating) {
                                 addonPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
                             }
+                            LinkButton("Questing add-ons", Icons.Default.Map, enabled = !isLaunching && !isUpdating) {
+                                showAddonsDialog = true
+                            }
                         }
                         LinkButton(
                             text = "Password login",
@@ -836,6 +841,15 @@ fun WoWForeverScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
         }
+    }
+
+    if (showAddonsDialog) {
+        RecommendedAddonsDialog(
+            addonsDir = File(gamePath, "$FLAVOR_DIR/Interface/AddOns"),
+            enabled = files.hasStorageAccess && !files.needsInstall && !isLaunching && !isUpdating,
+            onStorageDenied = ::denyStorageAccess,
+            onDismiss = { showAddonsDialog = false },
+        )
     }
 
     if (showLoginDialog) {
@@ -1345,7 +1359,7 @@ private fun CheckItem(label: String, ready: Boolean) {
 
 private class StorageAccessDeniedException(cause: Throwable) : Exception(cause)
 
-private fun Throwable.isPermissionDenied() =
+internal fun Throwable.isPermissionDenied() =
     message?.let { "EPERM" in it || "Operation not permitted" in it } == true
 
 private const val DEFAULT_DRIVER = "Turnip-WoW-scheduler-test"
