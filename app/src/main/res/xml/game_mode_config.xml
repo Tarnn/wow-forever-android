@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android game modes (Game Dashboard / game mode settings): the app supports both. In battery mode it caps the game at
+  30 FPS itself (GameSessionTuning). Android's own downscaling and FPS override stay off: the game's size and pacing
+  are already set by the launcher and the X server.
+-->
+<game-mode-config xmlns:android="http://schemas.android.com/apk/res/android"
+    android:supportsBatteryGameMode="true"
+    android:supportsPerformanceGameMode="true"
+    android:allowGameDownscaling="false"
+    android:allowGameFpsOverride="false" />

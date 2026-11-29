@@ -1,51 +1,87 @@
 package app.gamenative.utils
 
-import android.os.PowerManager
+import android.os.PowerManager.THERMAL_STATUS_CRITICAL
+import android.os.PowerManager.THERMAL_STATUS_LIGHT
+import android.os.PowerManager.THERMAL_STATUS_MODERATE
+import android.os.PowerManager.THERMAL_STATUS_NONE
+import android.os.PowerManager.THERMAL_STATUS_SEVERE
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FrameCapTest {
 
     @Test
     fun noCapsWhenVisibleAndCool() {
-        assertEquals(0, effectiveFrameCap(userCap = 0, hot = false, visible = true))
-        assertEquals(45, effectiveFrameCap(userCap = 45, hot = false, visible = true))
+        assertEquals(0, effectiveFrameCap(userCap = 0, heatCap = 0, visible = true))
+        assertEquals(45, effectiveFrameCap(userCap = 45, heatCap = 0, visible = true))
     }
 
     @Test
-    fun hotCapsAt30UnlessThePlayerCappedLower() {
-        assertEquals(HOT_FPS_CAP, effectiveFrameCap(userCap = 0, hot = true, visible = true))
-        assertEquals(HOT_FPS_CAP, effectiveFrameCap(userCap = 60, hot = true, visible = true))
-        assertEquals(24, effectiveFrameCap(userCap = 24, hot = true, visible = true))
+    fun heatCapNeverRaisesALowerPlayerCap() {
+        assertEquals(HOT_FPS_CAP, effectiveFrameCap(userCap = 60, heatCap = HOT_FPS_CAP, visible = true))
+        assertEquals(WARM_FPS_CAP, effectiveFrameCap(userCap = 0, heatCap = WARM_FPS_CAP, visible = true))
+        assertEquals(24, effectiveFrameCap(userCap = 24, heatCap = HOT_FPS_CAP, visible = true))
+    }
+
+    @Test
+    fun batteryGameModeCapsAt30() {
+        assertEquals(BATTERY_MODE_FPS_CAP, effectiveFrameCap(userCap = 60, heatCap = 0, visible = true, batteryMode = true))
+        assertEquals(20, effectiveFrameCap(userCap = 20, heatCap = 0, visible = true, batteryMode = true))
     }
 
     @Test
     fun backgroundWinsOverEverythingHigher() {
-        assertEquals(BACKGROUND_FPS_CAP, effectiveFrameCap(userCap = 0, hot = false, visible = false))
-        assertEquals(BACKGROUND_FPS_CAP, effectiveFrameCap(userCap = 60, hot = true, visible = false))
-        assertEquals(5, effectiveFrameCap(userCap = 5, hot = false, visible = false))
+        assertEquals(BACKGROUND_FPS_CAP, effectiveFrameCap(userCap = 0, heatCap = 0, visible = false))
+        assertEquals(BACKGROUND_FPS_CAP, effectiveFrameCap(userCap = 60, heatCap = HOT_FPS_CAP, visible = false, batteryMode = true))
+        assertEquals(5, effectiveFrameCap(userCap = 5, heatCap = 0, visible = false))
     }
 
     @Test
     fun negativeUserCapMeansNone() {
-        assertEquals(0, effectiveFrameCap(userCap = -1, hot = false, visible = true))
+        assertEquals(0, effectiveFrameCap(userCap = -1, heatCap = 0, visible = true))
     }
 
     @Test
-    fun heatGuardStartsAtSevere() {
-        assertFalse(nextHotState(false, PowerManager.THERMAL_STATUS_NONE))
-        assertFalse(nextHotState(false, PowerManager.THERMAL_STATUS_MODERATE))
-        assertTrue(nextHotState(false, PowerManager.THERMAL_STATUS_SEVERE))
-        assertTrue(nextHotState(false, PowerManager.THERMAL_STATUS_CRITICAL))
+    fun heatCapFollowsThermalStatus() {
+        assertEquals(0, nextHeatCap(0, THERMAL_STATUS_NONE, Float.NaN))
+        assertEquals(0, nextHeatCap(0, THERMAL_STATUS_LIGHT, Float.NaN))
+        assertEquals(WARM_FPS_CAP, nextHeatCap(0, THERMAL_STATUS_MODERATE, Float.NaN))
+        assertEquals(HOT_FPS_CAP, nextHeatCap(0, THERMAL_STATUS_SEVERE, Float.NaN))
+        assertEquals(HOT_FPS_CAP, nextHeatCap(WARM_FPS_CAP, THERMAL_STATUS_CRITICAL, Float.NaN))
     }
 
     @Test
-    fun heatGuardStaysOnUntilLight() {
-        assertTrue(nextHotState(true, PowerManager.THERMAL_STATUS_SEVERE))
-        assertTrue(nextHotState(true, PowerManager.THERMAL_STATUS_MODERATE))
-        assertFalse(nextHotState(true, PowerManager.THERMAL_STATUS_LIGHT))
-        assertFalse(nextHotState(true, PowerManager.THERMAL_STATUS_NONE))
+    fun heatCapStepsBackOneStatusLevelLate() {
+        // Hot stays hot through MODERATE, steps to 45 at LIGHT, and lifts at NONE.
+        assertEquals(HOT_FPS_CAP, nextHeatCap(HOT_FPS_CAP, THERMAL_STATUS_MODERATE, Float.NaN))
+        assertEquals(WARM_FPS_CAP, nextHeatCap(HOT_FPS_CAP, THERMAL_STATUS_LIGHT, Float.NaN))
+        assertEquals(WARM_FPS_CAP, nextHeatCap(WARM_FPS_CAP, THERMAL_STATUS_LIGHT, Float.NaN))
+        assertEquals(0, nextHeatCap(WARM_FPS_CAP, THERMAL_STATUS_NONE, Float.NaN))
+    }
+
+    @Test
+    fun headroomForecastCapsBeforeThrottling() {
+        assertEquals(0, nextHeatCap(0, THERMAL_STATUS_NONE, 0.80f))
+        assertEquals(WARM_FPS_CAP, nextHeatCap(0, THERMAL_STATUS_NONE, 0.87f))
+        assertEquals(HOT_FPS_CAP, nextHeatCap(0, THERMAL_STATUS_NONE, 0.97f))
+    }
+
+    @Test
+    fun headroomHysteresisAvoidsFlapping() {
+        // Capped at 45 from 0.85; kept down to 0.75, lifted below it.
+        assertEquals(WARM_FPS_CAP, nextHeatCap(WARM_FPS_CAP, THERMAL_STATUS_NONE, 0.80f))
+        assertEquals(0, nextHeatCap(WARM_FPS_CAP, THERMAL_STATUS_NONE, 0.70f))
+        // Capped at 30 from 0.95; kept down to 0.85, then 45 down to 0.75.
+        assertEquals(HOT_FPS_CAP, nextHeatCap(HOT_FPS_CAP, THERMAL_STATUS_NONE, 0.90f))
+        assertEquals(WARM_FPS_CAP, nextHeatCap(HOT_FPS_CAP, THERMAL_STATUS_NONE, 0.80f))
+    }
+
+    @Test
+    fun displayRateOnlyForLowCaps() {
+        assertEquals(0f, displayRateForCap(0))
+        assertEquals(0f, displayRateForCap(60))
+        assertEquals(45f, displayRateForCap(WARM_FPS_CAP))
+        assertEquals(30f, displayRateForCap(HOT_FPS_CAP))
+        assertEquals(10f, displayRateForCap(BACKGROUND_FPS_CAP))
     }
 }

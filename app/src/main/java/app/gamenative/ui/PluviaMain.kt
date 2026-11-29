@@ -7,6 +7,7 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.core.content.FileProvider
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,9 +17,12 @@ import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -235,12 +239,18 @@ fun PluviaMain(
 
     LaunchedEffect(snackbarController) {
         SnackbarManager.messages.collect { message ->
-            if (
-                withTimeoutOrNull(SNACKBAR_SHOW_TIMEOUT_MS) {
-                    snackbarController.hostState.showSnackbar(message)
-                } == null
-            ) {
+            val result = withTimeoutOrNull(SNACKBAR_SHOW_TIMEOUT_MS) {
+                snackbarController.hostState.showSnackbar(
+                    message = message.text,
+                    actionLabel = message.actionLabel,
+                    // A message with an action stays up long enough to reach the button.
+                    duration = if (message.actionLabel != null) SnackbarDuration.Long else SnackbarDuration.Short,
+                )
+            }
+            if (result == null) {
                 Timber.w("[Snackbar]: Display timed out before dismissal")
+            } else if (result == SnackbarResult.ActionPerformed) {
+                message.onAction?.invoke()
             }
             // snackbar dismissed (timeout or new message) — reset exit flag
             exitSnackbarVisible = false
@@ -404,12 +414,21 @@ fun PluviaMain(
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             shadowElevation = 4.dp,
                         ) {
-                            Text(
-                                text = data.visuals.message,
-                                modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = data.visuals.message,
+                                    modifier = Modifier
+                                        .weight(1f, fill = false)
+                                        .padding(start = 24.dp, end = if (data.visuals.actionLabel != null) 8.dp else 24.dp, top = 12.dp, bottom = 12.dp),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                                data.visuals.actionLabel?.let { label ->
+                                    TextButton(onClick = { data.performAction() }, modifier = Modifier.padding(end = 12.dp)) {
+                                        Text(label)
+                                    }
+                                }
+                            }
                         }
                     }
                 }

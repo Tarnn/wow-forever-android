@@ -44,6 +44,7 @@
     <string name="contents">Contents</string>
     <string name="task_manager">Task Manager</string>
     <string name="exit_game">Exit</string>
+    <string name="restart_to_fit">Restart to fit screen</string>
     <string name="exit">Exit Game</string>
     <string name="keyboard">Keyboard</string>
     <string name="resume_game">Resume Game</string>

@@ -42,6 +42,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.BarChart
@@ -72,6 +73,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -98,6 +100,7 @@ import app.gamenative.ui.data.PerformanceHudConfig
 import app.gamenative.ui.data.PerformanceHudSize
 import app.gamenative.ui.theme.PluviaTheme
 import app.gamenative.ui.util.adaptivePanelWidth
+import app.gamenative.utils.Foldable
 import app.gamenative.utils.MathUtils.normalizedProgress
 import com.winlator.container.Container
 import com.winlator.renderer.GLRenderer
@@ -119,6 +122,7 @@ object QuickMenuAction {
     const val SHOOTER_MODE = 9
     const val RADIAL_MENU = 10
     const val GYRO = 11
+    const val RESTART_TO_FIT = 12
 }
 
 private object QuickMenuTab {
@@ -340,6 +344,18 @@ fun QuickMenu(
     val onLsfgMultiplierChanged = lsfg.onMultiplierChanged
     val onLsfgFlowScaleChanged = lsfg.onFlowScaleChanged
     val onLsfgPerformanceModeChanged = lsfg.onPerformanceModeChanged
+    val quickMenuContext = LocalContext.current
+    val isFoldable = remember { Foldable.isFoldable(quickMenuContext) }
+    val restartToFitItem = if (isFoldable) {
+        QuickMenuItem(
+            id = QuickMenuAction.RESTART_TO_FIT,
+            icon = Icons.Default.AspectRatio,
+            labelResId = R.string.restart_to_fit,
+            accentColor = PluviaTheme.colors.accentPurple,
+        )
+    } else {
+        null
+    }
     val exitGameItem = QuickMenuItem(
         id = QuickMenuAction.EXIT_GAME,
         icon = Icons.AutoMirrored.Filled.ExitToApp,
@@ -644,6 +660,19 @@ fun QuickMenu(
                                     .height(1.dp)
                                     .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f)),
                             )
+
+                            // Foldables: restart the game shaped for the screen it's on now (it can't resize while running).
+                            if (restartToFitItem != null) {
+                                QuickMenuRailActionButton(
+                                    item = restartToFitItem,
+                                    onClick = {
+                                        if (onItemSelected(QuickMenuAction.RESTART_TO_FIT)) {
+                                            onDismiss()
+                                        }
+                                    },
+                                    modifier = Modifier.width(56.dp),
+                                )
+                            }
 
                             QuickMenuRailActionButton(
                                 item = exitGameItem,

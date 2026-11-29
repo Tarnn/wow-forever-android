@@ -103,12 +103,25 @@ object WoWLauncherState {
      */
     @Volatile
     var preLaunching = false
+
+    /**
+     * Set by the game screen's Restart to fit (the game's screen can't change size while it runs): the launcher
+     * launches again by itself, shaped for the screen the phone is on at that moment.
+     */
+    @Volatile
+    var relaunchForCurrentScreen = false
+
+    fun requestRelaunchForCurrentScreen() {
+        relaunchForCurrentScreen = true
+        shouldAutoLaunch = true
+    }
 }
 
 /** One launch preparation at a time: a cancelled one keeps running until its blocking file work is done. */
 private val prepareMutex = Mutex()
 
 private const val CONTAINER_ID = "wow_forever"
+private const val RELAUNCH_SETTLE_MS = 2_000L
 private const val READY_STATUS = "Ready to launch"
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -246,8 +259,11 @@ fun WoWForeverScreen(
 
         launchJob = scope.launch {
             try {
-                val screenSize = fitScreenSizeToWindow(context, resolution.size, screenFit)
-                screenFitHint(context, screenSize, screenFit)?.let(SnackbarManager::show)
+                // A Restart to fit shapes this one launch for the current screen, whatever Fit says.
+                val fit = if (WoWLauncherState.relaunchForCurrentScreen) ScreenFit.CURRENT else screenFit
+                WoWLauncherState.relaunchForCurrentScreen = false
+                val screenSize = fitScreenSizeToWindow(context, resolution.size, fit)
+                screenFitHint(context, screenSize, fit)?.let(SnackbarManager::show)
                 // Pausing cancels this coroutine, but blocking file work inside withContext runs to its end, so a
                 // second launch waits for it rather than racing it on the same container and files.
                 val containerId = prepareMutex.withLock {
@@ -435,6 +451,8 @@ fun WoWForeverScreen(
                 checkAppUpdate()
             }
             else -> {
+                // After Restart to fit, give the old game's processes a moment to finish exiting first.
+                if (WoWLauncherState.relaunchForCurrentScreen) delay(RELAUNCH_SETTLE_MS)
                 val updateJob = async { fetchAppUpdate() }
                 fetchVersionStatus()
                 val update = updateJob.await()
