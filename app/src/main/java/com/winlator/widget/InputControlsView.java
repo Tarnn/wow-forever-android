@@ -49,19 +49,16 @@ import com.winlator.xserver.XServer;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.EnumMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.Timer;
 import java.util.TimerTask;
 
 public class InputControlsView extends View {
     private static final long SHOOTER_SPRINT_TAP_DURATION_MS = 120;
     public static final float DEFAULT_OVERLAY_OPACITY = 0.4f;
-    private static final int SEQUENCE_PRESS_MS = 80;
     // Games read the gamepad once a frame, so a tap shorter than about two frames can come and go unseen.
     public static final int GAMEPAD_MIN_PRESS_MS = 80;
     // A chord's shoulder or trigger goes down this long before its other buttons, so the game already sees it held
@@ -74,10 +71,6 @@ public class InputControlsView extends View {
     private final Point cursor = new Point();
     private boolean readyToDraw = false;
     private boolean moveCursor = false;
-    private final Set<BindingCombo> activeSequenceCombos = Collections.newSetFromMap(new IdentityHashMap<>());
-    private final Map<Binding, Integer> activeSequenceBindings = new EnumMap<>(Binding.class);
-    private final Map<Object, Binding> activeSequenceSources = new IdentityHashMap<>();
-    private int sequenceGeneration = 0;
     // Timing for gamepad presses: when each button went down, releases held back until it has been down
     // GAMEPAD_MIN_PRESS_MS, and chords pressed in two steps. Main thread only; the handler runs only these steps.
     private final Handler gamepadTimingHandler = new Handler(Looper.getMainLooper());
@@ -228,7 +221,6 @@ public class InputControlsView extends View {
     }
 
     private void cancelTouchRouting() {
-        cancelBindingSequences();
         if (radialMenuTouchActive) handleRadialMenuTouchUp(radialMenuTouchPointerId, false);
         if (profile != null) {
             for (ControlElement element : profile.getElements()) element.cancelTouch();
@@ -1626,15 +1618,8 @@ public class InputControlsView extends View {
 
     public void handleInputEvent(BindingCombo bindingCombo, boolean isActionDown, float offset, Object source) {
         if (bindingCombo == null || bindingCombo.isEmpty()) return;
-        if (bindingCombo.isSequence()) {
-            if (isActionDown) {
-                if (activeSequenceCombos.add(bindingCombo)) performBindingSequence(bindingCombo, offset);
-            }
-            else {
-                activeSequenceCombos.remove(bindingCombo);
-            }
-            return;
-        }
+        // One press, one action: a sequence saved before the mode was hidden presses only its first binding.
+        bindingCombo = bindingCombo.withoutSequence();
 
         if (isGamepadChord(bindingCombo)) {
             handleGamepadChord(bindingCombo, isActionDown, offset, source);
@@ -1734,70 +1719,6 @@ public class InputControlsView extends View {
         for (Binding binding : pendingGamepadReleases.keySet()) applyGamepadBinding(binding, false, 0);
         pendingGamepadReleases.clear();
         gamepadPressTimes.clear();
-    }
-
-    private void performBindingSequence(BindingCombo bindingCombo, float offset) {
-        final int generation = sequenceGeneration;
-        final int pressDurationMs = Math.min(
-                SEQUENCE_PRESS_MS,
-                Math.max(1, bindingCombo.getSequenceDelayMs() - 1));
-        long delay = 0;
-        for (Binding binding : bindingCombo.getBindings()) {
-            final Object sequenceSource = new Object();
-            postDelayed(() -> {
-                if (generation != sequenceGeneration) return;
-                handleInputEvent(binding, true, offset, sequenceSource);
-                activeSequenceBindings.merge(binding, 1, Integer::sum);
-                activeSequenceSources.put(sequenceSource, binding);
-                commitGamepadStateIfNeeded(binding);
-                postDelayed(() -> {
-                    if (generation != sequenceGeneration) return;
-                    releaseActiveSequenceBinding(binding, sequenceSource);
-                }, pressDurationMs);
-            }, delay);
-            delay += bindingCombo.getSequenceDelayMs();
-        }
-    }
-
-    private void releaseActiveSequenceBinding(Binding binding, Object source) {
-        Integer count = activeSequenceBindings.get(binding);
-        if (count == null) return;
-        activeSequenceSources.remove(source);
-        if (binding == Binding.GYRO_MODIFIER) {
-            handleInputEvent(binding, false, 0, source);
-        }
-        if (count > 1) {
-            activeSequenceBindings.put(binding, count - 1);
-            return;
-        }
-        activeSequenceBindings.remove(binding);
-        if (binding != Binding.GYRO_MODIFIER) handleInputEvent(binding, false, 0, source);
-        commitGamepadStateIfNeeded(binding);
-    }
-
-    private void cancelBindingSequences() {
-        sequenceGeneration++;
-        activeSequenceCombos.clear();
-        if (activeSequenceBindings.isEmpty()) {
-            activeSequenceSources.clear();
-            return;
-        }
-
-        boolean gamepadStateChanged = false;
-        for (Map.Entry<Object, Binding> entry : activeSequenceSources.entrySet()) {
-            if (entry.getValue() == Binding.GYRO_MODIFIER) {
-                handleInputEvent(Binding.GYRO_MODIFIER, false, 0, entry.getKey());
-            }
-        }
-        Binding[] bindings = activeSequenceBindings.keySet().toArray(new Binding[0]);
-        for (int i = bindings.length - 1; i >= 0; i--) {
-            Binding binding = bindings[i];
-            if (binding != Binding.GYRO_MODIFIER) handleInputEvent(binding, false, 0, binding);
-            gamepadStateChanged |= binding.isGamepad();
-        }
-        activeSequenceBindings.clear();
-        activeSequenceSources.clear();
-        if (gamepadStateChanged) commitGamepadState();
     }
 
     public void handleInputEvent(Binding binding, boolean isActionDown, float offset) {

@@ -23,6 +23,7 @@ public final class BindingCombo {
     private final List<Binding> bindings;
     private final Mode mode;
     private final int sequenceDelayMs;
+    private final BindingCombo pressed;
 
     public enum Mode {
         SIMULTANEOUS("simultaneous"),
@@ -49,6 +50,20 @@ public final class BindingCombo {
         this.sequenceDelayMs = this.mode == Mode.SEQUENCE
                 ? normalizeSequenceDelayMs(sequenceDelayMs)
                 : DEFAULT_SEQUENCE_DELAY_MS;
+        this.pressed = this.mode == Mode.SEQUENCE
+                ? new BindingCombo(Collections.singletonList(bindings.get(0)), Mode.SIMULTANEOUS, DEFAULT_SEQUENCE_DELAY_MS)
+                : this;
+    }
+
+    /**
+     * What one press of this combo sends: the combo itself, or for a sequence a plain binding of its first entry.
+     * Blizzard's input policy allows one action per key press, so this app doesn't play sequences, and the binding
+     * dialog no longer offers them. Sequences saved before that still load and save unchanged; whatever presses a
+     * combo (on-screen controls, physical controllers, the radial menu) presses this instead. Always the same
+     * instance for a given combo, so a press and its release match.
+     */
+    public BindingCombo withoutSequence() {
+        return pressed;
     }
 
     public static BindingCombo none() {

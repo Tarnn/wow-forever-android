@@ -811,7 +811,8 @@ private fun TouchActionComboPicker(
     rowLabel: String,
     dialogTitle: String,
     categories: List<SettingsActionCategory>,
-    allowSequence: Boolean = true,
+    // Off: Blizzard's input policy allows one action per input, so a gesture doesn't play a sequence of actions.
+    allowSequence: Boolean = false,
     requiredSingleSelectionActions: Set<String> = emptySet(),
     actionLabel: @Composable (String) -> String,
     onActionSelected: (String) -> Unit,
@@ -851,7 +852,10 @@ private fun TouchActionComboPicker(
     if (showDialog) {
         val selectedActions = remember(currentAction) {
             mutableStateListOf<String>().apply {
-                val parts = TouchGestureConfig.actionParts(currentAction)
+                // A sequence saved before the mode was hidden opens as its first action, which is all it performs now.
+                val parts = TouchGestureConfig.actionParts(currentAction).let {
+                    if (!allowSequence && TouchGestureConfig.isActionSequence(currentAction)) it.take(1) else it
+                }
                 addAll(parts.filterNot { it in requiredSingleSelectionActions })
                 parts.lastOrNull { it in requiredSingleSelectionActions }?.let(::add)
             }
