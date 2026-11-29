@@ -89,6 +89,21 @@ class GameConfigTest {
     }
 
     @Test
+    fun afterResetUi_freshDefaultsAreWritten() {
+        val root = install("us", "SET farclip \"800\"\nSET gxApi \"D3D11\"\n")
+        // An upgraded beta install still has the beta's settings, which mustn't come back after a reset.
+        File(root, "${WowClientDownloader.LEGACY_FLAVOR_DIR}/WTF/Config.wtf").apply { parentFile?.mkdirs() }.writeText("SET farclip \"400\"\n")
+        SettingsBackup.resetUi(File(root, WowClientDownloader.FLAVOR_DIR))
+
+        ensureGameConfig(root, "1920x1080", null)
+
+        val lines = configWtf(root).readLines()
+        assertTrue("SET farclip \"1200\"" in lines)
+        assertTrue("SET showScreenNarrationDialog \"0\"" in lines)
+        assertEquals(1, lines.count { it.startsWith("SET farclip ") })
+    }
+
+    @Test
     fun resolution_alwaysMatchesContainer() {
         val root = install("us", "SET gxFullscreenResolution \"1280x720\"\nSET gxWindowedResolution \"953x720\"\n")
         ensureGameConfig(root, "1920x1080", null)

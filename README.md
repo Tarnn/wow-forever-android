@@ -107,6 +107,10 @@ Once your game files and Battle.net credentials are configured, the app automati
   - Questie is large (about 90 MB to download) and rebuilds its quest database at login on WoW Forever, so logins take longer.
   - RestedXP's free guides cover about levels 1–20. It sells further guides on its own site.
   - ConsolePort (about 20 MB) changes the default UI a lot: action bars, a cursor for windows and menus, radial menus and an on-screen keyboard. Turn it off in the in-game add-on list to go back.
+- **WoW settings:** the **WoW settings** menu on the setup screen looks after `_forever_/WTF`, where WoW keeps Config.wtf, keybindings, macros and add-on settings for every account and character.
+  - **Back up settings** saves it as a `.zip` wherever you pick, such as Downloads or a cloud drive, so it outlives a reinstall. Your Battle.net password is never in it.
+  - **Restore settings** puts a backup back, after asking. Your current settings stay until the restore has finished, so a bad file changes nothing.
+  - **Reset UI** is [Blizzard's fix](https://us.support.blizzard.com/en/article/7549) for a broken UI or add-on errors. It renames `Cache`, `Interface` and `WTF` in `_forever_` to `CacheOld`, `InterfaceOld` and `WTFOld`, replacing any left by an earlier reset, and WoW starts without add-ons and with default settings. Nothing else is deleted: rename a folder back to undo it. Back up first to get your settings back in one tap.
 
 ### Foldables (Galaxy Z Fold)
 

@@ -1,10 +1,12 @@
 package app.gamenative.ui.screen.wow
 
 import android.content.Context
+import android.net.Uri
 import app.gamenative.ui.screen.wow.auth.BattleNetBrowserLogin
 import android.os.Build
 import android.os.Environment
 import android.os.SystemClock
+import android.provider.DocumentsContract
 import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -27,6 +29,7 @@ import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SettingsBackupRestore
 import androidx.compose.material.icons.filled.TabletAndroid
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Warning
@@ -92,6 +95,7 @@ import org.json.JSONObject
 import timber.log.Timber
 import java.io.File
 import java.io.IOException
+import java.time.LocalDate
 
 object WoWLauncherState {
     var shouldAutoLaunch = true
@@ -137,6 +141,10 @@ fun WoWForeverScreen(
     var sharpUi by remember { mutableStateOf(SharpUi.enabled(context)) }
     var batterySaver by remember { mutableStateOf(BatterySaver.enabled(context)) }
     var showMoreOptions by remember { mutableStateOf(false) }
+    var showResetUi by remember { mutableStateOf(false) }
+    // A settings zip picked to restore, waiting for the player to confirm.
+    var pendingRestore by remember { mutableStateOf<Uri?>(null) }
+    var settingsBusy by remember { mutableStateOf(false) }
     var showLoginDialog by remember { mutableStateOf(false) }
     var showAddonsDialog by remember { mutableStateOf(false) }
     var statusText by remember { mutableStateOf(READY_STATUS) }
@@ -354,6 +362,85 @@ fun WoWForeverScreen(
                 Timber.e(e, "Add-on import failed")
                 if (e.isPermissionDenied()) denyStorageAccess()
                 errorMessage = "Add-on import failed: ${e.message}"
+            }
+        }
+    }
+
+    // Settings backups go wherever the player picks, e.g. Downloads or a cloud drive, so they outlive a reinstall.
+    val settingsBackupPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        errorMessage = null
+        settingsBusy = true
+        scope.launch {
+            try {
+                val count = withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.use { SettingsBackup.backup(File(gamePath, FLAVOR_DIR), it) }
+                        ?: throw IOException("Couldn't open the file to save to")
+                }
+                SnackbarManager.show("Backed up $count settings files")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.e(e, "Settings backup failed")
+                // Don't leave an empty or half-written zip where the player expects a backup.
+                withContext(Dispatchers.IO) { runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) } }
+                if (e.isPermissionDenied()) denyStorageAccess()
+                errorMessage = "Settings backup failed: ${e.message}"
+            } finally {
+                settingsBusy = false
+            }
+        }
+    }
+
+    val settingsRestorePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) pendingRestore = uri
+    }
+
+    fun restoreSettings(uri: Uri) {
+        errorMessage = null
+        settingsBusy = true
+        scope.launch {
+            try {
+                val count = withContext(Dispatchers.IO) {
+                    val zip = File(context.cacheDir, "settings-restore.zip")
+                    try {
+                        context.contentResolver.openInputStream(uri)?.use { input -> zip.outputStream().use { input.copyTo(it) } }
+                            ?: throw IOException("Couldn't open the selected file")
+                        SettingsBackup.restore(zip, File(gamePath, FLAVOR_DIR))
+                    } finally {
+                        zip.delete()
+                    }
+                }
+                SnackbarManager.show("Restored $count settings files")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.e(e, "Settings restore failed")
+                if (e.isPermissionDenied()) denyStorageAccess()
+                errorMessage = "Settings restore failed: ${e.message}"
+            } finally {
+                settingsBusy = false
+            }
+        }
+    }
+
+    fun resetUi() {
+        errorMessage = null
+        settingsBusy = true
+        scope.launch {
+            try {
+                val renamed = withContext(Dispatchers.IO) { SettingsBackup.resetUi(File(gamePath, FLAVOR_DIR)) }
+                SnackbarManager.show(
+                    if (renamed.isEmpty()) "Nothing to reset yet" else "UI reset: moved ${renamed.joinToString { "$it to ${it}Old" }}",
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.e(e, "UI reset failed")
+                if (e.isPermissionDenied()) denyStorageAccess()
+                errorMessage = "UI reset failed: ${e.message}"
+            } finally {
+                settingsBusy = false
             }
         }
     }
@@ -784,6 +871,23 @@ fun WoWForeverScreen(
                             LinkButton("Recommended add-ons", Icons.Default.Map, enabled = !isLaunching && !isUpdating) {
                                 showAddonsDialog = true
                             }
+                            ActionMenu(
+                                "WoW settings",
+                                Icons.Default.SettingsBackupRestore,
+                                enabled = !isLaunching && !isUpdating && !settingsBusy,
+                                actions = listOf(
+                                    "Back up settings" to {
+                                        settingsBackupPicker.launch(SettingsBackup.defaultFileName(LocalDate.now()))
+                                    },
+                                    // Some file managers label zips as generic binary files, so both types are offered.
+                                    "Restore settings" to {
+                                        settingsRestorePicker.launch(
+                                            arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"),
+                                        )
+                                    },
+                                    "Reset UI" to { showResetUi = true },
+                                ),
+                            )
                         }
                         LinkButton(
                             text = "Password login",
@@ -833,6 +937,40 @@ fun WoWForeverScreen(
             enabled = files.hasStorageAccess && !files.needsInstall && !isLaunching && !isUpdating,
             onStorageDenied = ::denyStorageAccess,
             onDismiss = { showAddonsDialog = false },
+        )
+    }
+
+    pendingRestore?.let { uri ->
+        ConfirmDialog(
+            title = "Restore Settings",
+            text = "This replaces your current settings in $FLAVOR_DIR/WTF with the ones in the backup: Config.wtf, " +
+                "keybindings, macros and add-on settings for every account and character.\n\n" +
+                "Your current settings are kept until the restore has finished, so a bad file changes nothing. " +
+                "Back up first if you might want them again.",
+            confirmLabel = "RESTORE",
+            onConfirm = {
+                pendingRestore = null
+                restoreSettings(uri)
+            },
+            onDismiss = { pendingRestore = null },
+        )
+    }
+
+    if (showResetUi) {
+        ConfirmDialog(
+            title = "Reset UI",
+            text = "Blizzard's fix for a broken or missing UI, missing action bars, or add-on errors: the Cache, " +
+                "Interface and WTF folders in $FLAVOR_DIR are renamed to CacheOld, InterfaceOld and WTFOld.\n\n" +
+                "WoW then starts without add-ons and with default settings, keybindings and macros. Nothing is " +
+                "deleted: rename a folder back to restore it, or copy single add-ons or SavedVariables from it. " +
+                "Folders left by an earlier reset are replaced.\n\n" +
+                "Tip: Back up settings first, so you can restore them in one tap.",
+            confirmLabel = "RESET UI",
+            onConfirm = {
+                showResetUi = false
+                resetUi()
+            },
+            onDismiss = { showResetUi = false },
         )
     }
 
@@ -1439,6 +1577,26 @@ private fun <T> OptionMenu(
     }
 }
 
+/** A link button that opens a short menu of actions. */
+@Composable
+private fun ActionMenu(text: String, icon: ImageVector, enabled: Boolean, actions: List<Pair<String, () -> Unit>>) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        LinkButton(text, icon, enabled) { expanded = true }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            actions.forEach { (label, action) ->
+                DropdownMenuItem(
+                    text = { Text(label) },
+                    onClick = {
+                        expanded = false
+                        action()
+                    },
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun CheckItem(label: String, ready: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1709,7 +1867,9 @@ internal fun ensureGameConfig(
     // missing); without the Battle.net app to supply it, WoW otherwise stops at a region picker before login.
     val configWtf = File(root, CONFIG_WTF)
     val betaConfigWtf = File(root, "$LEGACY_FLAVOR_DIR/WTF/Config.wtf")
-    if (!configWtf.exists() && betaConfigWtf.isFile) {
+    // After a Reset UI (which leaves WTFOld) the player wants fresh defaults, not the beta's settings back.
+    val wasReset = File(flavorDir, "WTFOld").exists()
+    if (!configWtf.exists() && betaConfigWtf.isFile && !wasReset) {
         // Carry the player's settings over from the beta, minus the lines that pointed it at the beta servers.
         configWtf.parentFile?.mkdirs()
         val betaOnly = listOf("SET portal ", "SET agentUID ", "SET CACHE-")
