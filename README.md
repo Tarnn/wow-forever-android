@@ -117,6 +117,7 @@ The game's screen size is fixed once WoW starts: the X server can't resize, and 
   - **Folded**: sized for the cover screen.
   - **This screen**: sized for whichever screen you launch on, the original behaviour.
   - **Tabletop**: sized for the half above the fold (about 1968x1092 on a Fold 7, close to 16:9). Use it with Tabletop mode.
+  - **Monitor (16:9)**: shaped 16:9, for playing on an external display or with Samsung DeX. The resolution still comes from **Resolution**.
   The app learns each screen's size the first time it's open on that screen. Until then it uses the screen you launch on.
 - **Tabletop** (under **More options**, off by default) is for playing half-folded like a small laptop. While it's on and the phone is unfolded, the game may rotate, because the Fold's inner screen has to be turned to portrait for the fold to run across it. Half-fold it, and the game and touchpad move to the area above the fold while the bottom half goes black, with the on-screen controls staying where they are. Unfold it flat and the game fills the screen again. Auto-rotate has to be on.
 - If you fold or unfold mid-game and the shapes don't match, the app tells you once that changing **Fit** and restarting fills the new screen.

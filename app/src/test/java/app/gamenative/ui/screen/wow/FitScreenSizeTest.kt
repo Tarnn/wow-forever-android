@@ -1,5 +1,6 @@
 package app.gamenative.ui.screen.wow
 
+import io.mockk.mockk
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -28,6 +29,13 @@ class FitScreenSizeTest {
     @Test
     fun widePhone_widensAndShortens() {
         assertEquals("2146x966", fitScreenSize("1920x1080", 2400, 1080))
+    }
+
+    @Test
+    fun monitorFit_isSixteenByNineAtTheSameBudget() {
+        val (width, height) = ScreenFit.MONITOR.targetSize(mockk(relaxed = true))!!.split("x").map { it.toInt() }
+        assertEquals("1280x720", fitScreenSize("1280x720", width, height))
+        assertEquals("1600x900", fitScreenSize("1600x900", width, height))
     }
 
     @Test

@@ -1155,6 +1155,7 @@ enum class ScreenFit(val label: String, val description: String) {
     UNFOLDED("Unfolded", "The game is shaped for the unfolded screen, even when started folded."),
     FOLDED("Folded", "The game is shaped for the cover screen, even when started unfolded."),
     TABLETOP("Tabletop", "The game is shaped for the half above the fold, for playing half-folded."),
+    MONITOR("Monitor (16:9)", "The game is shaped 16:9, for playing on an external display or with Samsung DeX."),
     ;
 
     /** The window size ("WxH") to shape the game for, or null for the current window: that screen isn't known yet. */
@@ -1163,6 +1164,8 @@ enum class ScreenFit(val label: String, val description: String) {
         UNFOLDED -> Foldable.unfoldedSize(context)
         FOLDED -> Foldable.foldedSize(context)
         TABLETOP -> Foldable.unfoldedSize(context)?.let(::tabletopSize)
+        // Only the shape counts: the GPU's budget still sets how many pixels that is.
+        MONITOR -> MONITOR_SIZE
     }
 
     companion object {
@@ -1535,9 +1538,13 @@ private fun screenFitHint(context: Context, screenSize: String, fit: ScreenFit):
         ScreenFit.UNFOLDED -> "WoW is shaped for the unfolded screen: unfold the phone to fill it, or set Fit to This screen."
         ScreenFit.FOLDED -> "WoW is shaped for the cover screen: fold the phone to fill it, or set Fit to This screen."
         ScreenFit.TABLETOP -> "WoW is shaped for tabletop: half-fold the phone with the fold across the screen."
+        ScreenFit.MONITOR -> "WoW is shaped 16:9 for a monitor: it fills an external display, or set Fit to This screen."
         ScreenFit.CURRENT -> null
     }
 }
+
+// Most monitors and TVs, and Samsung DeX's desktop on them, are 16:9.
+private const val MONITOR_SIZE = "1920x1080"
 
 internal fun fitScreenSize(baseSize: String, windowWidth: Int, windowHeight: Int): String {
     if (windowWidth <= 0 || windowHeight <= 0) return baseSize
