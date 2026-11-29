@@ -1,10 +1,12 @@
 package app.gamenative.ui.screen.wow
 
 import android.content.Context
+import android.net.Uri
 import app.gamenative.ui.screen.wow.auth.BattleNetBrowserLogin
 import android.os.Build
 import android.os.Environment
 import android.os.SystemClock
+import android.provider.DocumentsContract
 import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -27,8 +29,10 @@ import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SettingsBackupRestore
+import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.TabletAndroid
-import androidx.compose.material.icons.filled.Thermostat
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -92,6 +96,7 @@ import org.json.JSONObject
 import timber.log.Timber
 import java.io.File
 import java.io.IOException
+import java.time.LocalDate
 
 object WoWLauncherState {
     var shouldAutoLaunch = true
@@ -147,6 +152,14 @@ fun WoWForeverScreen(
     var screenFit by remember(isFoldable) { mutableStateOf(ScreenFit.current(context)) }
     var tabletopMode by remember { mutableStateOf(TabletopMode.enabled(context)) }
     var heatGuard by remember { mutableStateOf(HeatGuard.enabled(context)) }
+    var sharpUi by remember { mutableStateOf(SharpUi.enabled(context)) }
+    var batterySaver by remember { mutableStateOf(BatterySaver.enabled(context)) }
+    var showMoreOptions by remember { mutableStateOf(false) }
+    var showResetUi by remember { mutableStateOf(false) }
+    // A settings zip picked to restore, waiting for the player to confirm.
+    var pendingRestore by remember { mutableStateOf<Uri?>(null) }
+    var settingsBusy by remember { mutableStateOf(false) }
+    var showStorage by remember { mutableStateOf(false) }
     var showLoginDialog by remember { mutableStateOf(false) }
     var showAddonsDialog by remember { mutableStateOf(false) }
     var statusText by remember { mutableStateOf(READY_STATUS) }
@@ -262,13 +275,14 @@ fun WoWForeverScreen(
                 // A Restart to fit shapes this one launch for the current screen, whatever Fit says.
                 val fit = if (WoWLauncherState.relaunchForCurrentScreen) ScreenFit.CURRENT else screenFit
                 WoWLauncherState.relaunchForCurrentScreen = false
-                val screenSize = fitScreenSizeToWindow(context, resolution.size, fit)
+                val sharp = if (sharpUi) sharpUiBudget(resolution, gpu.sharpUiLimit) else null
+                val screenSize = fitScreenSizeToWindow(context, (sharp?.window ?: resolution).size, fit)
                 screenFitHint(context, screenSize, fit)?.let(SnackbarManager::show)
                 // Pausing cancels this coroutine, but blocking file work inside withContext runs to its end, so a
                 // second launch waits for it rather than racing it on the same container and files.
                 val containerId = prepareMutex.withLock {
                     withContext(Dispatchers.IO) {
-                        prepareLaunch(context, File(gamePath), gpu, screenSize) { msg ->
+                        prepareLaunch(context, File(gamePath), gpu, screenSize, sharp?.renderScale) { msg ->
                             scope.launch(Dispatchers.Main) { statusText = msg }
                         }
                     }
@@ -370,7 +384,87 @@ fun WoWForeverScreen(
         }
     }
 
-    val canPlay = !isLaunching && !isUpdating && !files.needsInstall && !files.isWrongGame
+    // Settings backups go wherever the player picks, e.g. Downloads or a cloud drive, so they outlive a reinstall.
+    val settingsBackupPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        errorMessage = null
+        settingsBusy = true
+        scope.launch {
+            try {
+                val count = withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.use { SettingsBackup.backup(File(gamePath, FLAVOR_DIR), it) }
+                        ?: throw IOException("Couldn't open the file to save to")
+                }
+                SnackbarManager.show("Backed up $count settings files")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.e(e, "Settings backup failed")
+                // Don't leave an empty or half-written zip where the player expects a backup.
+                withContext(Dispatchers.IO) { runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) } }
+                if (e.isPermissionDenied()) denyStorageAccess()
+                errorMessage = "Settings backup failed: ${e.message}"
+            } finally {
+                settingsBusy = false
+            }
+        }
+    }
+
+    val settingsRestorePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) pendingRestore = uri
+    }
+
+    fun restoreSettings(uri: Uri) {
+        errorMessage = null
+        settingsBusy = true
+        scope.launch {
+            try {
+                val count = withContext(Dispatchers.IO) {
+                    val zip = File(context.cacheDir, "settings-restore.zip")
+                    try {
+                        context.contentResolver.openInputStream(uri)?.use { input -> zip.outputStream().use { input.copyTo(it) } }
+                            ?: throw IOException("Couldn't open the selected file")
+                        SettingsBackup.restore(zip, File(gamePath, FLAVOR_DIR))
+                    } finally {
+                        zip.delete()
+                    }
+                }
+                SnackbarManager.show("Restored $count settings files")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.e(e, "Settings restore failed")
+                if (e.isPermissionDenied()) denyStorageAccess()
+                errorMessage = "Settings restore failed: ${e.message}"
+            } finally {
+                settingsBusy = false
+            }
+        }
+    }
+
+    fun resetUi() {
+        errorMessage = null
+        settingsBusy = true
+        scope.launch {
+            try {
+                val renamed = withContext(Dispatchers.IO) { SettingsBackup.resetUi(File(gamePath, FLAVOR_DIR)) }
+                SnackbarManager.show(
+                    if (renamed.isEmpty()) "Nothing to reset yet" else "UI reset: moved ${renamed.joinToString { "$it to ${it}Old" }}",
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.e(e, "UI reset failed")
+                if (e.isPermissionDenied()) denyStorageAccess()
+                errorMessage = "UI reset failed: ${e.message}"
+            } finally {
+                settingsBusy = false
+            }
+        }
+    }
+
+    // A settings restore or UI reset swaps WTF, which the launch writes Config.wtf into.
+    val canPlay = !isLaunching && !isUpdating && !settingsBusy && !files.needsInstall && !files.isWrongGame
 
     val view = LocalView.current
     DisposableEffect(isUpdating) {
@@ -572,17 +666,6 @@ fun WoWForeverScreen(
                             RenderResolution.save(context, it)
                             resolution = it
                         }
-                        OptionMenu(
-                            "Heat guard: ${if (heatGuard) "On" else "Off"}",
-                            Icons.Default.Thermostat,
-                            listOf(true, false),
-                            heatGuard,
-                            { if (it) "On (30 FPS when the phone is hot)" else "Off" },
-                            !isLaunching,
-                        ) {
-                            HeatGuard.save(context, it)
-                            heatGuard = it
-                        }
                         if (isFoldable) {
                             OptionMenu(
                                 "Fit: ${screenFit.label}",
@@ -600,18 +683,9 @@ fun WoWForeverScreen(
                                     tabletopMode = true
                                 }
                             }
-                            OptionMenu(
-                                "Tabletop: ${if (tabletopMode) "On" else "Off"}",
-                                Icons.Default.TabletAndroid,
-                                listOf(true, false),
-                                tabletopMode,
-                                { if (it) "On" else "Off" },
-                                !isLaunching,
-                            ) {
-                                TabletopMode.save(context, it)
-                                tabletopMode = it
-                            }
                         }
+                        // The on/off options, each with a line on what it does, which a dropdown has no room for.
+                        LinkButton("More options", Icons.Default.Tune, enabled = !isLaunching) { showMoreOptions = true }
                     }
                     if (isFoldable) {
                         val tabletopHint = " Tabletop: half-fold the phone with the fold across the screen and the game moves above it."
@@ -815,9 +889,27 @@ fun WoWForeverScreen(
                             LinkButton("Add-on", Icons.Default.Extension, enabled = !isLaunching && !isUpdating) {
                                 addonPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
                             }
-                            LinkButton("Questing add-ons", Icons.Default.Map, enabled = !isLaunching && !isUpdating) {
+                            LinkButton("Recommended add-ons", Icons.Default.Map, enabled = !isLaunching && !isUpdating) {
                                 showAddonsDialog = true
                             }
+                            ActionMenu(
+                                "WoW settings",
+                                Icons.Default.SettingsBackupRestore,
+                                enabled = !isLaunching && !isUpdating && !settingsBusy,
+                                actions = listOf(
+                                    "Back up settings" to {
+                                        settingsBackupPicker.launch(SettingsBackup.defaultFileName(LocalDate.now()))
+                                    },
+                                    // Some file managers label zips as generic binary files, so both types are offered.
+                                    "Restore settings" to {
+                                        settingsRestorePicker.launch(
+                                            arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"),
+                                        )
+                                    },
+                                    "Reset UI" to { showResetUi = true },
+                                ),
+                            )
+                            LinkButton("Storage", Icons.Default.Storage) { showStorage = true }
                         }
                         LinkButton(
                             text = "Password login",
@@ -867,6 +959,116 @@ fun WoWForeverScreen(
             enabled = files.hasStorageAccess && !files.needsInstall && !isLaunching && !isUpdating,
             onStorageDenied = ::denyStorageAccess,
             onDismiss = { showAddonsDialog = false },
+        )
+    }
+
+    pendingRestore?.let { uri ->
+        ConfirmDialog(
+            title = "Restore Settings",
+            text = "This replaces your current settings in $FLAVOR_DIR/WTF with the ones in the backup: Config.wtf, " +
+                "keybindings, macros and add-on settings for every account and character.\n\n" +
+                "Your current settings are kept until the restore has finished, so a bad file changes nothing. " +
+                "Back up first if you might want them again.",
+            confirmLabel = "RESTORE",
+            onConfirm = {
+                pendingRestore = null
+                restoreSettings(uri)
+            },
+            onDismiss = { pendingRestore = null },
+        )
+    }
+
+    if (showResetUi) {
+        ConfirmDialog(
+            title = "Reset UI",
+            text = "Blizzard's fix for a broken or missing UI, missing action bars, or add-on errors: the Cache, " +
+                "Interface and WTF folders in $FLAVOR_DIR are renamed to CacheOld, InterfaceOld and WTFOld.\n\n" +
+                "WoW then starts without add-ons and with default settings, keybindings and macros. Your folders " +
+                "aren't deleted: rename one back to restore it, or copy single add-ons or SavedVariables out of it. " +
+                "Old folders left by an earlier reset are replaced.\n\n" +
+                "Tip: Back up settings first, so you can restore them in one tap.",
+            confirmLabel = "RESET UI",
+            onConfirm = {
+                showResetUi = false
+                resetUi()
+            },
+            onDismiss = { showResetUi = false },
+        )
+    }
+
+    if (showStorage) {
+        StorageDialog(
+            gameRoot = File(gamePath),
+            enabled = files.hasStorageAccess && !isLaunching && !isUpdating,
+            onStorageDenied = ::denyStorageAccess,
+            onDismiss = { showStorage = false },
+        )
+    }
+
+    if (showMoreOptions) {
+        val adrenoNote = if (gpu.sharpUiLimit != RenderResolution.FULL_HD) {
+            " On ${gpu.label} it never goes above ${gpu.sharpUiLimit.label}: the bundled driver is known to crash at 1080p."
+        } else {
+            ""
+        }
+        val sharpUiNote = if (sharpUiBudget(resolution, gpu.sharpUiLimit) == null) {
+            " At ${resolution.label} it does nothing, since there's no larger size it may use."
+        } else {
+            ""
+        }
+        MoreOptionsDialog(
+            enabled = !isLaunching,
+            options = buildList {
+                add(
+                    ToggleOption(
+                        title = "Heat guard",
+                        description = "Caps the game at 30 FPS while the phone is hot, until it has cooled down. A " +
+                            "steady 30 is smoother than a phone throttling at 60.",
+                        checked = heatGuard,
+                    ) {
+                        HeatGuard.save(context, it)
+                        heatGuard = it
+                    },
+                )
+                add(
+                    ToggleOption(
+                        title = "Sharp UI",
+                        description = "Sharper text and UI for a little more GPU time: the game window uses the next " +
+                            "larger resolution (720p to 900p, 900p to 1080p) while the 3D world renders at your " +
+                            "Resolution and is upscaled with FSR.$adrenoNote$sharpUiNote",
+                        checked = sharpUi,
+                    ) {
+                        SharpUi.save(context, it)
+                        sharpUi = it
+                    },
+                )
+                add(
+                    ToggleOption(
+                        title = "Battery saver",
+                        description = "Caps the game at 30 FPS and mixes fewer sound channels at the phone's own " +
+                            "48 kHz, for longer play on battery. Turning it off puts back WoW's defaults, unless you've " +
+                            "changed them in-game since.",
+                        checked = batterySaver,
+                    ) {
+                        BatterySaver.save(context, it)
+                        batterySaver = it
+                    },
+                )
+                if (isFoldable) {
+                    add(
+                        ToggleOption(
+                            title = "Tabletop",
+                            description = "For playing half-folded like a small laptop: the game moves to the half " +
+                                "above the fold. While it's on, the game may rotate with the phone.",
+                            checked = tabletopMode,
+                        ) {
+                            TabletopMode.save(context, it)
+                            tabletopMode = it
+                        },
+                    )
+                }
+            },
+            onDismiss = { showMoreOptions = false },
         )
     }
 
@@ -1122,6 +1324,7 @@ enum class ScreenFit(val label: String, val description: String) {
     UNFOLDED("Unfolded", "The game is shaped for the unfolded screen, even when started folded."),
     FOLDED("Folded", "The game is shaped for the cover screen, even when started unfolded."),
     TABLETOP("Tabletop", "The game is shaped for the half above the fold, for playing half-folded."),
+    MONITOR("Monitor (16:9)", "The game is shaped 16:9, for playing on an external display or with Samsung DeX."),
     ;
 
     /** The window size ("WxH") to shape the game for, or null for the current window: that screen isn't known yet. */
@@ -1130,6 +1333,8 @@ enum class ScreenFit(val label: String, val description: String) {
         UNFOLDED -> Foldable.unfoldedSize(context)
         FOLDED -> Foldable.foldedSize(context)
         TABLETOP -> Foldable.unfoldedSize(context)?.let(::tabletopSize)
+        // Only the shape counts: the GPU's budget still sets how many pixels that is.
+        MONITOR -> MONITOR_SIZE
     }
 
     companion object {
@@ -1173,6 +1378,78 @@ object HeatGuard {
 
     fun save(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_HEAT_GUARD, enabled).apply()
+    }
+}
+
+/**
+ * Sharper text and UI for a little more GPU time: the game window is sized from the next larger resolution budget
+ * while the 3D world renders at the chosen one and FSR 1 upscales it (see [sharpUiBudget]). Off by default.
+ */
+object SharpUi {
+    private const val KEY_SHARP_UI = "sharp_ui"
+
+    fun enabled(context: Context): Boolean = prefs(context).getBoolean(KEY_SHARP_UI, false)
+
+    fun save(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_SHARP_UI, enabled).apply()
+    }
+}
+
+/**
+ * The JPEG quality of in-game screenshots (CVar screenshotQuality, 1-10), which land in the flavor folder's
+ * Screenshots. WoW's default of 3 is low enough to show blocky artifacts.
+ */
+enum class ScreenshotQuality(val value: Int, val label: String) {
+    DEFAULT(3, "Default (3)"), HIGH(8, "High (8)"), MAX(10, "Max (10)");
+
+    companion object {
+        private const val KEY_SCREENSHOT_QUALITY = "screenshot_quality"
+
+        /** The quality picked in the Storage panel, written at each launch, or null to leave Config.wtf's as it is. */
+        fun saved(context: Context): ScreenshotQuality? =
+            prefs(context).getString(KEY_SCREENSHOT_QUALITY, null)?.let { saved -> entries.firstOrNull { it.name == saved } }
+
+        fun save(context: Context, quality: ScreenshotQuality) {
+            prefs(context).edit().putString(KEY_SCREENSHOT_QUALITY, quality.name).apply()
+        }
+
+        /**
+         * The quality the next launch uses: the one picked, else the one in [gameRoot]'s Config.wtf, or null when
+         * that's a value none of these match. Reads the file, so call it off the main thread.
+         */
+        fun current(context: Context, gameRoot: File): ScreenshotQuality? = saved(context) ?: run {
+            val value = runCatching { File(gameRoot, CONFIG_WTF).takeIf { it.isFile }?.readLines() }.getOrNull()
+                ?.let(::readCvars)?.get(SCREENSHOT_QUALITY)
+            if (value == null) DEFAULT else value.toIntOrNull()?.let { number -> entries.firstOrNull { it.value == number } }
+        }
+    }
+}
+
+/** A 30 FPS cap and lighter sound mixing, for longer play on battery (see [launcherCvars]). Off by default. */
+object BatterySaver {
+    private const val KEY_BATTERY_SAVER = "battery_saver"
+
+    fun enabled(context: Context): Boolean = prefs(context).getBoolean(KEY_BATTERY_SAVER, false)
+
+    fun save(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_BATTERY_SAVER, enabled).apply()
+    }
+}
+
+/**
+ * What the launcher's options last wrote into Config.wtf (see [LauncherCvars.written]), so turning one off undoes
+ * only the launcher's own values.
+ */
+private object LauncherCvarRecord {
+    private const val KEY_LAUNCHER_CVARS = "launcher_cvars"
+
+    fun load(context: Context): Map<String, String> = runCatching {
+        val json = JSONObject(prefs(context).getString(KEY_LAUNCHER_CVARS, null) ?: return emptyMap())
+        json.keys().asSequence().associateWith { json.getString(it) }
+    }.getOrDefault(emptyMap())
+
+    fun save(context: Context, written: Map<String, String>) {
+        prefs(context).edit().putString(KEY_LAUNCHER_CVARS, JSONObject(written).toString()).apply()
     }
 }
 
@@ -1361,6 +1638,26 @@ private fun <T> OptionMenu(
     }
 }
 
+/** A link button that opens a short menu of actions. */
+@Composable
+private fun ActionMenu(text: String, icon: ImageVector, enabled: Boolean, actions: List<Pair<String, () -> Unit>>) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        LinkButton(text, icon, enabled) { expanded = true }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            actions.forEach { (label, action) ->
+                DropdownMenuItem(
+                    text = { Text(label) },
+                    onClick = {
+                        expanded = false
+                        action()
+                    },
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun CheckItem(label: String, ready: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1385,11 +1682,28 @@ private const val ADRENO_8XX_DRIVER = "Turnip-V32-RP6sched"
 private const val PROTON_VERSION = "proton-11.0-90624-arm64ec"
 private const val DXVK_VERSION = "2.4.1-wow-aarch64-test"
 
-private data class GpuProfile(val driver: String, val tuDebug: String, val screenSize: String, val label: String, val edition: String) {
+private data class GpuProfile(
+    val driver: String,
+    val tuDebug: String,
+    val screenSize: String,
+    val label: String,
+    val edition: String,
+    /** The largest budget Sharp UI may size the game window from. */
+    val sharpUiLimit: RenderResolution = RenderResolution.FULL_HD,
+) {
     companion object {
         fun detect(context: Context) = when {
+            // The bundled Turnip v32 is known to hit a driver assertion at 1080p on Adreno 8xx, so Sharp UI, which
+            // sizes the window up a step, never takes it past 900p there.
             isAdreno8xxDevice(context) ->
-                GpuProfile(ADRENO_8XX_DRIVER, "noconform,sysmem", "1280x720", "Adreno 8xx", "Snapdragon 8 Elite / Adreno 8xx")
+                GpuProfile(
+                    ADRENO_8XX_DRIVER,
+                    "noconform,sysmem",
+                    "1280x720",
+                    "Adreno 8xx",
+                    "Snapdragon 8 Elite / Adreno 8xx",
+                    sharpUiLimit = RenderResolution.HD_PLUS,
+                )
             // Same driver and flags as the Adreno 740: the bundled Turnip (Mesa 26.2) knows the FD750 chip id.
             // Defaults to 900p: phones like the Galaxy S24 Ultra have no fan and throttle at 1080p.
             isAdreno750Device(context) ->
@@ -1443,9 +1757,13 @@ private fun screenFitHint(context: Context, screenSize: String, fit: ScreenFit):
         ScreenFit.UNFOLDED -> "WoW is shaped for the unfolded screen: unfold the phone to fill it, or set Fit to This screen."
         ScreenFit.FOLDED -> "WoW is shaped for the cover screen: fold the phone to fill it, or set Fit to This screen."
         ScreenFit.TABLETOP -> "WoW is shaped for tabletop: half-fold the phone with the fold across the screen."
+        ScreenFit.MONITOR -> "WoW is shaped 16:9 for a monitor: it fills an external display, or set Fit to This screen."
         ScreenFit.CURRENT -> null
     }
 }
+
+// Most monitors and TVs, and Samsung DeX's desktop on them, are 16:9.
+private const val MONITOR_SIZE = "1920x1080"
 
 internal fun fitScreenSize(baseSize: String, windowWidth: Int, windowHeight: Int): String {
     if (windowWidth <= 0 || windowHeight <= 0) return baseSize
@@ -1456,12 +1774,27 @@ internal fun fitScreenSize(baseSize: String, windowWidth: Int, windowHeight: Int
     return "${(width / 2).roundToInt() * 2}x${(height / 2).roundToInt() * 2}"
 }
 
-private fun prepareLaunch(context: Context, gameRoot: File, gpu: GpuProfile, screenSize: String, onStatus: (String) -> Unit): String {
+/** Sets up everything for a launch at [screenSize]. [sharpUiRenderScale] is Sharp UI's 3D render scale, if it's in use. */
+private fun prepareLaunch(
+    context: Context,
+    gameRoot: File,
+    gpu: GpuProfile,
+    screenSize: String,
+    sharpUiRenderScale: String?,
+    onStatus: (String) -> Unit,
+): String {
     installBundledComponents(context, onStatus)
 
     check(File(gameRoot, BUILD_INFO).exists()) { "Missing $BUILD_INFO in $gameRoot. Copy it from your WoW install." }
     try {
-        ensureGameConfig(gameRoot, screenSize, GameRegion.saved(context))
+        val cvars = launcherCvars(
+            screenSize = screenSize,
+            sharpUiRenderScale = sharpUiRenderScale,
+            batterySaver = BatterySaver.enabled(context),
+            screenshotQuality = ScreenshotQuality.saved(context)?.value,
+            written = LauncherCvarRecord.load(context),
+        )
+        LauncherCvarRecord.save(context, ensureGameConfig(gameRoot, screenSize, GameRegion.saved(context), cvars))
     } catch (e: Exception) {
         if (e.isPermissionDenied()) throw StorageAccessDeniedException(e)
         throw e
@@ -1570,7 +1903,17 @@ private val CONFIG_DEFAULTS = linkedMapOf(
     "accessibilityScreenNarrationEnabled" to "\"0\"",
 )
 
-internal fun ensureGameConfig(root: File, screenSize: String, region: GameRegion?) {
+/**
+ * Writes `.flavor.info` and Config.wtf's handheld defaults if they're missing, then the settings the launcher sets on
+ * every launch, including its own options' [launcher] CVars. Returns the record of what those options wrote, to pass
+ * back in as [LauncherCvars.written] next time.
+ */
+internal fun ensureGameConfig(
+    root: File,
+    screenSize: String,
+    region: GameRegion?,
+    launcher: LauncherCvars = LauncherCvars(),
+): Map<String, String> {
     val flavorDir = File(root, FLAVOR_DIR)
     flavorDir.mkdirs()
     val flavorInfo = File(flavorDir, ".flavor.info")
@@ -1585,7 +1928,9 @@ internal fun ensureGameConfig(root: File, screenSize: String, region: GameRegion
     // missing); without the Battle.net app to supply it, WoW otherwise stops at a region picker before login.
     val configWtf = File(root, CONFIG_WTF)
     val betaConfigWtf = File(root, "$LEGACY_FLAVOR_DIR/WTF/Config.wtf")
-    if (!configWtf.exists() && betaConfigWtf.isFile) {
+    // After a Reset UI (which leaves WTFOld) the player wants fresh defaults, not the beta's settings back.
+    val wasReset = File(flavorDir, "WTFOld").exists()
+    if (!configWtf.exists() && betaConfigWtf.isFile && !wasReset) {
         // Carry the player's settings over from the beta, minus the lines that pointed it at the beta servers.
         configWtf.parentFile?.mkdirs()
         val betaOnly = listOf("SET portal ", "SET agentUID ", "SET CACHE-")
@@ -1599,12 +1944,19 @@ internal fun ensureGameConfig(root: File, screenSize: String, region: GameRegion
 
     val forced = mapOf("gxApi" to CONFIG_DEFAULTS.getValue("gxApi"), "portal" to "\"${region?.name ?: portalOf(root)}\"") +
         RESOLUTION_KEYS.associateWith { "\"$screenSize\"" }
-    val forcedLines = forced.map { (key, value) -> "SET $key $value" }
     val original = configWtf.readLines()
-    if (!original.containsAll(forcedLines)) {
-        val kept = original.filterNot { line -> forced.keys.any { line.startsWith("SET $it ", ignoreCase = true) } }
-        configWtf.writeText((kept + forcedLines).joinToString("\n") + "\n")
+    val plan = planLauncherCvars(readCvars(original), launcher)
+    // Each key's line, or null to remove the key.
+    val changes: Map<String, String?> = forced.mapValues { (key, value) -> "SET $key $value" } +
+        plan.edits.mapValues { (key, value) -> value?.let { "SET $key \"$it\"" } }
+    val linesByKey = original.groupBy { cvarName(it)?.lowercase() }
+    // Left as is when it's already right, so a launch doesn't rewrite the file the game saves.
+    if (changes.any { (key, line) -> linesByKey[key.lowercase()].orEmpty() != listOfNotNull(line) }) {
+        val changed = changes.keys.map { it.lowercase() }.toSet()
+        val kept = original.filterNot { cvarName(it)?.lowercase() in changed }
+        configWtf.writeText((kept + changes.values.filterNotNull()).joinToString("\n") + "\n")
     }
+    return plan.written
 }
 
 private val RESOLUTION_KEYS = listOf("gxFullscreenResolution", "gxWindowedResolution")

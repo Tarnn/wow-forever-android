@@ -97,7 +97,7 @@ internal fun RecommendedAddonsDialog(
     AlertDialog(
         onDismissRequest = { if (installing == null) onDismiss() },
         properties = DialogProperties(dismissOnClickOutside = installing == null, dismissOnBackPress = installing == null),
-        title = { Text("Questing add-ons", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = WowGold) },
+        title = { Text("Recommended add-ons", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = WowGold) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),

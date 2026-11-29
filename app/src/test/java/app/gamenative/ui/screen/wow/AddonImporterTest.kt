@@ -117,6 +117,23 @@ class AddonImporterTest {
     }
 
     @Test
+    fun install_takesConsolePortsReleaseLayout() {
+        // The layout of ConsolePort-3.3.17.zip: one folder per module, with bundled libraries inside the main one.
+        val modules = listOf("Bar", "Config", "Cursor", "Keyboard", "Menu", "Rings", "Target", "World").map { "ConsolePort_$it" }
+        val installed = AddonImporter.install(
+            zip(
+                *(listOf("ConsolePort/ConsolePort.toc", "ConsolePort/Libs/External/LibStub/LibStub.toc") +
+                    modules.map { "$it/$it.toc" }).toTypedArray(),
+            ),
+            addonsDir,
+            expectedFolders = RecommendedAddon.CONSOLEPORT.folders.toSet(),
+        )
+
+        assertEquals((listOf("ConsolePort") + modules).sorted(), installed)
+        assertFalse(File(addonsDir, "LibStub").exists())
+    }
+
+    @Test
     fun install_replacesTheOldCopyAndLeavesNoBackups() {
         AddonImporter.install(zip("Baz/Baz.toc", "Baz/old.lua"), addonsDir)
         AddonImporter.install(zip("Baz/Baz.toc", "Baz/new.lua"), addonsDir)
