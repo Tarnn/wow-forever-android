@@ -20,6 +20,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
@@ -211,16 +212,15 @@ class PhysicalControllerHandlerTest {
     }
 
     @Test
-    fun `sequence releases mouse movement without another motion event`() {
+    fun `a saved sequence presses only its first binding, held like a plain binding`() {
         val keyCode = KeyEvent.KEYCODE_BUTTON_A
-        val sequenceDelayMs = 150
         val controllerBinding = ExternalControllerBinding().apply {
             setKeyCode(keyCode)
             setBindingCombo(
                 BindingCombo.fromBindings(
                     listOf(Binding.MOUSE_MOVE_RIGHT, Binding.KEY_E),
                     BindingCombo.Mode.SEQUENCE,
-                    sequenceDelayMs,
+                    150,
                 ),
             )
         }
@@ -229,16 +229,21 @@ class PhysicalControllerHandlerTest {
         val profile = mock<ControlsProfile>()
         whenever(profile.getController(KeyEvent(KeyEvent.ACTION_DOWN, keyCode).deviceId)).thenReturn(controller)
         whenever(profile.cursorSpeed).thenReturn(1f)
-        val handler = PhysicalControllerHandler(profile, mock<XServer>())
+        val xServer = mock<XServer>()
+        val handler = PhysicalControllerHandler(profile, xServer)
 
         try {
             handler.onKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
-            shadowOf(Looper.getMainLooper()).idleFor(1, MILLISECONDS)
             assertEquals(1f, mouseMoveOffset(handler).x, 0f)
 
-            shadowOf(Looper.getMainLooper()).idleFor(sequenceDelayMs.toLong() - 1, MILLISECONDS)
+            // Held: a sequence used to let go of its first binding and move on to the next by itself.
+            shadowOf(Looper.getMainLooper()).idleFor(1000, MILLISECONDS)
+            assertEquals(1f, mouseMoveOffset(handler).x, 0f)
+
+            handler.onKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
             assertEquals(0f, mouseMoveOffset(handler).x, 0f)
             assertNull(privateField(handler, "mouseMoveTimer"))
+            verify(xServer, never()).injectKeyPress(XKeycode.KEY_E)
         } finally {
             handler.cleanup()
         }

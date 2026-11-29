@@ -1,8 +1,6 @@
 package app.gamenative.ui.screen.xserver
 
 import android.graphics.PointF
-import android.os.Handler
-import android.os.Looper
 import android.util.Log
 import android.view.InputDevice
 import android.view.KeyEvent
@@ -51,13 +49,11 @@ class PhysicalControllerHandler(
     companion object {
         private const val SCROLL_REPEAT_INTERVAL_MS = 90L
         private const val UNKNOWN_DEVICE_ID = -1
-        private const val SEQUENCE_PRESS_MS = 80L
     }
 
     private val TAG = "gncontrol"
     private val mouseMoveOffset = PointF(0f, 0f)
     private val mouseMoveContributions = mutableMapOf<MouseMoveSource, Float>()
-    private val sequenceHandler = Handler(Looper.getMainLooper())
     private var mouseMoveTimer: Timer? = null
     private var scrollRepeatTimer: Timer? = null
     private val scrollRepeatLock = Any()
@@ -67,9 +63,6 @@ class PhysicalControllerHandler(
     private val activeAxisBindings = mutableSetOf<PhysicalInputSource>()
     private val activeButtonBindings = mutableMapOf<PhysicalInputSource, BindingCombo>()
     private val activeTriggerBindings = mutableMapOf<PhysicalInputSource, BindingCombo>()
-    private val activeSequenceTriggerBindings = mutableSetOf<PhysicalInputSource>()
-    private val activeSequenceBindings = mutableMapOf<Binding, Int>()
-    private val activeSequenceGyroSources = mutableSetOf<PhysicalInputSource>()
     private val activeGyroModifierSources = mutableSetOf<PhysicalInputSource>()
 
     // Tracks whether SHOW_KEYBOARD is currently held, so onShowKeyboard fires once per press (rising edge only)
@@ -129,11 +122,9 @@ class PhysicalControllerHandler(
         releaseActiveBindings(activeTriggerBindings, fromMotion = true)
         releaseGyroModifierSources()
         releaseActiveAxes()
-        cancelActiveSequences()
         clearMouseMoveContributions()
         clearScrollRepeats()
         closeRadialMenuIfOpen(commit = false)
-        activeSequenceTriggerBindings.clear()
         sendGamepadState()
         this.profile = profile
         Log.d(TAG, "PhysicalControllerHandler: Profile set to ${profile?.name}")
@@ -147,17 +138,14 @@ class PhysicalControllerHandler(
         releaseActiveBindings(activeTriggerBindings, fromMotion = true)
         releaseGyroModifierSources()
         releaseActiveAxes()
-        cancelActiveSequences()
         clearMouseMoveContributions()
         clearScrollRepeats()
-        activeSequenceTriggerBindings.clear()
         showKeyboardPressed = false
         closeRadialMenuIfOpen(commit = false)
         sendGamepadState()
     }
 
     fun onInputDeviceRemoved(deviceId: Int) {
-        cancelActiveSequences()
         releaseActiveBindings(activeButtonBindings, deviceId)
         releaseActiveBindings(activeTriggerBindings, deviceId, fromMotion = true)
         releaseActiveAxes(deviceId = deviceId)
@@ -213,9 +201,7 @@ class PhysicalControllerHandler(
                     }
                     val isActionDown = event.action == KeyEvent.ACTION_DOWN
                     val source = PhysicalInputSource(event.deviceId, keyCode)
-                    val bindingCombo = if (!controllerBinding.bindingCombo.isSequence &&
-                        Binding.OPEN_RADIAL_MENU !in controllerBinding.bindingCombo.bindings
-                    ) {
+                    val bindingCombo = if (Binding.OPEN_RADIAL_MENU !in controllerBinding.bindingCombo.bindings) {
                         if (isActionDown) {
                             activeButtonBindings[source] = controllerBinding.bindingCombo
                             controllerBinding.bindingCombo
@@ -501,19 +487,17 @@ class PhysicalControllerHandler(
                 val activeSource = if (activeKey == posKeyCode) positiveSource else negativeSource
                 val oppositeSource = if (activeKey == posKeyCode) negativeSource else positiveSource
 
-                val wasAlreadyActive = !activeAxisBindings.add(activeSource)
+                activeAxisBindings.add(activeSource)
                 controller.getControllerBinding(activeKey)?.let {
-                    if (!it.bindingCombo.isSequence || !wasAlreadyActive) {
-                        handleInputEvent(
-                            it.bindingCombo,
-                            true,
-                            values[i],
-                            fromMotion = true,
-                            sourceKeyCode = activeKey,
-                            sourceDeviceId = deviceId,
-                            sourceController = controller,
-                        )
-                    }
+                    handleInputEvent(
+                        it.bindingCombo,
+                        true,
+                        values[i],
+                        fromMotion = true,
+                        sourceKeyCode = activeKey,
+                        sourceDeviceId = deviceId,
+                        sourceController = controller,
+                    )
                     if (radialMenuPressed) return
                 }
                 // release opposite direction (if it was active)
@@ -574,40 +558,22 @@ class PhysicalControllerHandler(
         sourceController: ExternalController? = null,
     ) {
         val triggerSource = physicalInputSource(sourceDeviceId, keyCode, sourceController)
-        if (bindingCombo.isSequence) {
-            if (isPressed) {
-                if (activeSequenceTriggerBindings.add(triggerSource)) {
-                    handleInputEvent(
-                        bindingCombo,
-                        true,
-                        offset,
-                        fromMotion,
-                        sourceKeyCode,
-                        sourceDeviceId,
-                        sourceController,
-                    )
-                }
-            } else {
-                activeSequenceTriggerBindings.remove(triggerSource)
-            }
+        val resolvedBindingCombo = bindingCombo.takeIf { !it.isEmpty } ?: BindingCombo.of(legacyBinding)
+        val dispatchedBindingCombo = if (isPressed) {
+            activeTriggerBindings[triggerSource] = resolvedBindingCombo
+            resolvedBindingCombo
         } else {
-            val resolvedBindingCombo = bindingCombo.takeIf { !it.isEmpty } ?: BindingCombo.of(legacyBinding)
-            val dispatchedBindingCombo = if (isPressed) {
-                activeTriggerBindings[triggerSource] = resolvedBindingCombo
-                resolvedBindingCombo
-            } else {
-                activeTriggerBindings.remove(triggerSource) ?: resolvedBindingCombo
-            }
-            handleInputEvent(
-                dispatchedBindingCombo,
-                isPressed,
-                offset,
-                fromMotion,
-                sourceKeyCode,
-                sourceDeviceId,
-                sourceController,
-            )
+            activeTriggerBindings.remove(triggerSource) ?: resolvedBindingCombo
         }
+        handleInputEvent(
+            dispatchedBindingCombo,
+            isPressed,
+            offset,
+            fromMotion,
+            sourceKeyCode,
+            sourceDeviceId,
+            sourceController,
+        )
     }
 
     /**
@@ -626,7 +592,9 @@ class PhysicalControllerHandler(
         sourceController: ExternalController? = null,
     ) {
         if (bindingCombo.isEmpty) return
-        if (Binding.OPEN_RADIAL_MENU in bindingCombo.bindings) {
+        // One press, one action: a sequence saved before the mode was hidden presses only its first binding.
+        val pressCombo = bindingCombo.withoutSequence()
+        if (Binding.OPEN_RADIAL_MENU in pressCombo.bindings) {
             handleInputEvent(
                 Binding.OPEN_RADIAL_MENU,
                 isActionDown,
@@ -638,22 +606,9 @@ class PhysicalControllerHandler(
             )
             return
         }
-        if (bindingCombo.isSequence) {
-            if (isActionDown) {
-                performBindingSequence(
-                    bindingCombo,
-                    offset,
-                    fromMotion,
-                    sourceKeyCode,
-                    sourceDeviceId,
-                    sourceController,
-                )
-            }
-            return
-        }
 
         if (isActionDown) {
-            bindingCombo.bindings.forEach { binding ->
+            pressCombo.bindings.forEach { binding ->
                 handleInputEvent(
                     binding,
                     true,
@@ -665,7 +620,7 @@ class PhysicalControllerHandler(
                 )
             }
         } else {
-            bindingCombo.bindings.asReversed().forEach { binding ->
+            pressCombo.bindings.asReversed().forEach { binding ->
                 handleInputEvent(
                     binding,
                     false,
@@ -677,93 +632,6 @@ class PhysicalControllerHandler(
                 )
             }
         }
-    }
-
-    private fun performBindingSequence(
-        bindingCombo: BindingCombo,
-        offset: Float,
-        fromMotion: Boolean,
-        sourceKeyCode: Int,
-        sourceDeviceId: Int,
-        sourceController: ExternalController?,
-    ) {
-        val pressDurationMs = minOf(
-            SEQUENCE_PRESS_MS,
-            (bindingCombo.sequenceDelayMs - 1).coerceAtLeast(1).toLong(),
-        )
-        bindingCombo.bindings.forEachIndexed { index, binding ->
-            sequenceHandler.postDelayed({
-                handleInputEvent(
-                    binding,
-                    true,
-                    offset,
-                    fromMotion,
-                    sourceKeyCode,
-                    sourceDeviceId,
-                    sourceController,
-                )
-                activeSequenceBindings[binding] = (activeSequenceBindings[binding] ?: 0) + 1
-                val sequenceSource = physicalInputSource(sourceDeviceId, sourceKeyCode, sourceController)
-                if (binding == Binding.GYRO_MODIFIER) activeSequenceGyroSources.add(sequenceSource)
-                sendGamepadState()
-                sequenceHandler.postDelayed({
-                    val activeCount = activeSequenceBindings[binding] ?: return@postDelayed
-                    if (binding == Binding.GYRO_MODIFIER) {
-                        activeSequenceGyroSources.remove(sequenceSource)
-                        handleInputEvent(
-                            binding,
-                            false,
-                            0f,
-                            fromMotion,
-                            sourceKeyCode,
-                            sourceDeviceId,
-                            sourceController,
-                        )
-                    }
-                    if (activeCount > 1) {
-                        activeSequenceBindings[binding] = activeCount - 1
-                    } else {
-                        activeSequenceBindings.remove(binding)
-                        if (binding != Binding.GYRO_MODIFIER) {
-                            handleInputEvent(
-                                binding,
-                                false,
-                                0f,
-                                fromMotion,
-                                sourceKeyCode,
-                                sourceDeviceId,
-                                sourceController,
-                            )
-                        }
-                        sendGamepadState()
-                    }
-                }, pressDurationMs)
-            }, index * bindingCombo.sequenceDelayMs.toLong())
-        }
-    }
-
-    private fun cancelActiveSequences() {
-        sequenceHandler.removeCallbacksAndMessages(null)
-        activeSequenceGyroSources.toList().forEach { source ->
-            handleInputEvent(
-                Binding.GYRO_MODIFIER,
-                false,
-                0f,
-                sourceKeyCode = source.keyCode,
-                sourceDeviceId = source.deviceId,
-            )
-        }
-        activeSequenceGyroSources.clear()
-        if (activeSequenceBindings.isEmpty()) {
-            activeSequenceTriggerBindings.clear()
-            return
-        }
-        activeSequenceBindings.keys.toList().asReversed().forEach { binding ->
-            if (binding != Binding.GYRO_MODIFIER) handleInputEvent(binding, false, 0f)
-        }
-        activeSequenceBindings.clear()
-        activeSequenceTriggerBindings.clear()
-        sendGamepadState()
     }
 
     private fun handleInputEvent(

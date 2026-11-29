@@ -483,14 +483,11 @@ class RadialMenuCoordinator(
         return (((normalized + sweep / 2f) / sweep).toInt() % slots.size)
     }
 
-    private fun dispatchBinding(bindingCombo: BindingCombo) {
+    private fun dispatchBinding(slotCombo: BindingCombo) {
+        // One press, one action: a sequence saved before the mode was hidden presses only its first binding.
+        val bindingCombo = slotCombo.withoutSequence()
         if (bindingCombo.isEmpty || Binding.OPEN_RADIAL_MENU in bindingCombo.bindings) return
         cancelBindingDispatches()
-
-        if (bindingCombo.isSequence) {
-            dispatchBindingSequence(bindingCombo)
-            return
-        }
 
         val generation = bindingDispatchGeneration
         for (binding in bindingCombo.bindings) {
@@ -502,20 +499,6 @@ class RadialMenuCoordinator(
                 releaseDispatchedBinding(binding)
             }
         }, BINDING_PRESS_MS)
-    }
-
-    private fun dispatchBindingSequence(bindingCombo: BindingCombo) {
-        val generation = bindingDispatchGeneration
-        bindingCombo.bindings.forEachIndexed { index, binding ->
-            host.postDelayed({
-                if (generation != bindingDispatchGeneration) return@postDelayed
-                pressDispatchedBinding(binding)
-                host.postDelayed({
-                    if (generation != bindingDispatchGeneration) return@postDelayed
-                    releaseDispatchedBinding(binding)
-                }, BINDING_PRESS_MS)
-            }, index * bindingCombo.sequenceDelayMs.toLong())
-        }
     }
 
     private fun pressDispatchedBinding(binding: Binding) {

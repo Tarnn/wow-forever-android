@@ -44,6 +44,9 @@ class PluviaApp : Application() {
 
         CrashHandler.initialize(this)
         PrefManager.init(this)
+        // Marks the app a game for Samsung's Game Booster, again each start in case an install cleared it. Does nothing
+        // until the app has installed itself through its updater.
+        GameCategory.claim(this)
     }
 
     companion object {

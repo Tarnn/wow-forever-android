@@ -13,6 +13,9 @@ import android.graphics.Point;
 import android.graphics.PointF;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.view.KeyEvent;
@@ -46,18 +49,21 @@ import com.winlator.xserver.XServer;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.EnumMap;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.Timer;
 import java.util.TimerTask;
 
 public class InputControlsView extends View {
     private static final long SHOOTER_SPRINT_TAP_DURATION_MS = 120;
     public static final float DEFAULT_OVERLAY_OPACITY = 0.4f;
-    private static final int SEQUENCE_PRESS_MS = 80;
+    // Games read the gamepad once a frame, so a tap shorter than about two frames can come and go unseen.
+    public static final int GAMEPAD_MIN_PRESS_MS = 80;
+    // A chord's shoulder or trigger goes down this long before its other buttons, so the game already sees it held
+    // when they arrive (WoW otherwise reads LT+A as a plain A).
+    public static final int GAMEPAD_MODIFIER_LEAD_MS = 50;
     private boolean editMode = false;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
@@ -65,10 +71,18 @@ public class InputControlsView extends View {
     private final Point cursor = new Point();
     private boolean readyToDraw = false;
     private boolean moveCursor = false;
-    private final Set<BindingCombo> activeSequenceCombos = Collections.newSetFromMap(new IdentityHashMap<>());
-    private final Map<Binding, Integer> activeSequenceBindings = new EnumMap<>(Binding.class);
-    private final Map<Object, Binding> activeSequenceSources = new IdentityHashMap<>();
-    private int sequenceGeneration = 0;
+    // Timing for gamepad presses: when each button went down, releases held back until it has been down
+    // GAMEPAD_MIN_PRESS_MS, and chords pressed in two steps. Main thread only; the handler runs only these steps.
+    private final Handler gamepadTimingHandler = new Handler(Looper.getMainLooper());
+    private final Map<Binding, Long> gamepadPressTimes = new EnumMap<>(Binding.class);
+    private final Map<Binding, Runnable> pendingGamepadReleases = new EnumMap<>(Binding.class);
+    private final Map<BindingCombo, GamepadChord> activeGamepadChords = new IdentityHashMap<>();
+
+    /** A combo of a gamepad shoulder or trigger with other gamepad buttons, pressed in two steps. */
+    private static final class GamepadChord {
+        boolean buttonsDown;
+        boolean released;
+    }
     private int snappingSize;
     private float offsetX;
     private float offsetY;
@@ -207,12 +221,12 @@ public class InputControlsView extends View {
     }
 
     private void cancelTouchRouting() {
-        cancelBindingSequences();
         if (radialMenuTouchActive) handleRadialMenuTouchUp(radialMenuTouchPointerId, false);
         if (profile != null) {
             for (ControlElement element : profile.getElements()) element.cancelTouch();
         }
         releaseAllShooterInputs();
+        flushGamepadTiming();
         commitGamepadState();
         if (touchpadView != null) touchpadView.cancelTouchInput();
         touchpadPointers.clear();
@@ -1604,13 +1618,11 @@ public class InputControlsView extends View {
 
     public void handleInputEvent(BindingCombo bindingCombo, boolean isActionDown, float offset, Object source) {
         if (bindingCombo == null || bindingCombo.isEmpty()) return;
-        if (bindingCombo.isSequence()) {
-            if (isActionDown) {
-                if (activeSequenceCombos.add(bindingCombo)) performBindingSequence(bindingCombo, offset);
-            }
-            else {
-                activeSequenceCombos.remove(bindingCombo);
-            }
+        // One press, one action: a sequence saved before the mode was hidden presses only its first binding.
+        bindingCombo = bindingCombo.withoutSequence();
+
+        if (isGamepadChord(bindingCombo)) {
+            handleGamepadChord(bindingCombo, isActionDown, offset, source);
             return;
         }
 
@@ -1620,75 +1632,93 @@ public class InputControlsView extends View {
             }
         }
         else {
-            java.util.List<Binding> bindings = bindingCombo.getBindings();
+            List<Binding> bindings = bindingCombo.getBindings();
             for (int i = bindings.size() - 1; i >= 0; i--) {
                 handleInputEvent(bindings.get(i), false, offset, source);
             }
         }
     }
 
-    private void performBindingSequence(BindingCombo bindingCombo, float offset) {
-        final int generation = sequenceGeneration;
-        final int pressDurationMs = Math.min(
-                SEQUENCE_PRESS_MS,
-                Math.max(1, bindingCombo.getSequenceDelayMs() - 1));
-        long delay = 0;
+    private static boolean isGamepadModifier(Binding binding) {
+        return binding == Binding.GAMEPAD_BUTTON_L1 || binding == Binding.GAMEPAD_BUTTON_R1 ||
+                binding == Binding.GAMEPAD_BUTTON_L2 || binding == Binding.GAMEPAD_BUTTON_R2;
+    }
+
+    /** Whether the combo is gamepad shoulders or triggers held with other gamepad buttons, like LT+A. */
+    private static boolean isGamepadChord(BindingCombo bindingCombo) {
+        boolean hasModifier = false;
+        boolean hasButton = false;
         for (Binding binding : bindingCombo.getBindings()) {
-            final Object sequenceSource = new Object();
-            postDelayed(() -> {
-                if (generation != sequenceGeneration) return;
-                handleInputEvent(binding, true, offset, sequenceSource);
-                activeSequenceBindings.merge(binding, 1, Integer::sum);
-                activeSequenceSources.put(sequenceSource, binding);
-                commitGamepadStateIfNeeded(binding);
-                postDelayed(() -> {
-                    if (generation != sequenceGeneration) return;
-                    releaseActiveSequenceBinding(binding, sequenceSource);
-                }, pressDurationMs);
-            }, delay);
-            delay += bindingCombo.getSequenceDelayMs();
+            if (!binding.isGamepad() || binding.isGamepadAxis()) return false;
+            if (isGamepadModifier(binding)) hasModifier = true;
+            else hasButton = true;
         }
+        return hasModifier && hasButton;
     }
 
-    private void releaseActiveSequenceBinding(Binding binding, Object source) {
-        Integer count = activeSequenceBindings.get(binding);
-        if (count == null) return;
-        activeSequenceSources.remove(source);
-        if (binding == Binding.GYRO_MODIFIER) {
-            handleInputEvent(binding, false, 0, source);
-        }
-        if (count > 1) {
-            activeSequenceBindings.put(binding, count - 1);
-            return;
-        }
-        activeSequenceBindings.remove(binding);
-        if (binding != Binding.GYRO_MODIFIER) handleInputEvent(binding, false, 0, source);
-        commitGamepadStateIfNeeded(binding);
-    }
-
-    private void cancelBindingSequences() {
-        sequenceGeneration++;
-        activeSequenceCombos.clear();
-        if (activeSequenceBindings.isEmpty()) {
-            activeSequenceSources.clear();
-            return;
-        }
-
-        boolean gamepadStateChanged = false;
-        for (Map.Entry<Object, Binding> entry : activeSequenceSources.entrySet()) {
-            if (entry.getValue() == Binding.GYRO_MODIFIER) {
-                handleInputEvent(Binding.GYRO_MODIFIER, false, 0, entry.getKey());
+    /**
+     * Presses a chord like LT+A the way a hand does: the modifier first, the button GAMEPAD_MODIFIER_LEAD_MS later,
+     * and on release the button before the modifier. A tap that ends before the button went down still sends the
+     * whole chord.
+     */
+    private void handleGamepadChord(BindingCombo chord, boolean isActionDown, float offset, Object source) {
+        if (isActionDown) {
+            if (activeGamepadChords.containsKey(chord)) return;
+            final GamepadChord state = new GamepadChord();
+            activeGamepadChords.put(chord, state);
+            for (Binding binding : chord.getBindings()) {
+                if (isGamepadModifier(binding)) handleInputEvent(binding, true, offset, source);
             }
+            commitGamepadState();
+            gamepadTimingHandler.postDelayed(() -> {
+                if (activeGamepadChords.get(chord) != state) return;
+                for (Binding binding : chord.getBindings()) {
+                    if (!isGamepadModifier(binding)) handleInputEvent(binding, true, offset, source);
+                }
+                commitGamepadState();
+                state.buttonsDown = true;
+                if (state.released) releaseGamepadChord(chord, state, source);
+            }, GAMEPAD_MODIFIER_LEAD_MS);
         }
-        Binding[] bindings = activeSequenceBindings.keySet().toArray(new Binding[0]);
-        for (int i = bindings.length - 1; i >= 0; i--) {
-            Binding binding = bindings[i];
-            if (binding != Binding.GYRO_MODIFIER) handleInputEvent(binding, false, 0, binding);
-            gamepadStateChanged |= binding.isGamepad();
+        else {
+            GamepadChord state = activeGamepadChords.get(chord);
+            if (state == null || state.released) return;
+            state.released = true;
+            if (state.buttonsDown) releaseGamepadChord(chord, state, source);
         }
-        activeSequenceBindings.clear();
-        activeSequenceSources.clear();
-        if (gamepadStateChanged) commitGamepadState();
+    }
+
+    private void releaseGamepadChord(BindingCombo chord, GamepadChord state, Object source) {
+        List<Binding> bindings = chord.getBindings();
+        for (int i = bindings.size() - 1; i >= 0; i--) {
+            if (!isGamepadModifier(bindings.get(i))) handleInputEvent(bindings.get(i), false, 0, source);
+        }
+        commitGamepadState();
+        // The buttons stay down at least GAMEPAD_MIN_PRESS_MS; the modifiers go up after them.
+        gamepadTimingHandler.postDelayed(() -> {
+            if (activeGamepadChords.get(chord) != state) return;
+            activeGamepadChords.remove(chord);
+            for (int i = bindings.size() - 1; i >= 0; i--) {
+                if (isGamepadModifier(bindings.get(i))) handleInputEvent(bindings.get(i), false, 0, source);
+            }
+            commitGamepadState();
+        }, GAMEPAD_MIN_PRESS_MS + GAMEPAD_MODIFIER_LEAD_MS);
+    }
+
+    /**
+     * Sends at once every gamepad release still held back and lets go of every chord, for when touch input is cancelled
+     * or the profile changes. The caller commits the gamepad state.
+     */
+    private void flushGamepadTiming() {
+        gamepadTimingHandler.removeCallbacksAndMessages(null);
+        for (Map.Entry<BindingCombo, GamepadChord> entry : activeGamepadChords.entrySet()) {
+            List<Binding> bindings = entry.getKey().getBindings();
+            for (int i = bindings.size() - 1; i >= 0; i--) applyGamepadBinding(bindings.get(i), false, 0);
+        }
+        activeGamepadChords.clear();
+        for (Binding binding : pendingGamepadReleases.keySet()) applyGamepadBinding(binding, false, 0);
+        pendingGamepadReleases.clear();
+        gamepadPressTimes.clear();
     }
 
     public void handleInputEvent(Binding binding, boolean isActionDown, float offset) {
@@ -1709,42 +1739,8 @@ public class InputControlsView extends View {
         }
 
         if (binding.isGamepad()) {
-            if (profile == null) return;
-            WinHandler winHandler = xServer != null ? xServer.getWinHandler() : null;
-            GamepadState state = profile.getGamepadState();
-
-            int buttonIdx = binding.ordinal() - Binding.GAMEPAD_BUTTON_A.ordinal();
-            if (buttonIdx <= ExternalController.IDX_BUTTON_R2) {
-                if (buttonIdx == ExternalController.IDX_BUTTON_L2) {
-                    state.triggerL = isActionDown ? 1.0f : 0f;
-                    state.setPressed(ExternalController.IDX_BUTTON_L2, isActionDown);
-                } else if (buttonIdx == ExternalController.IDX_BUTTON_R2) {
-                    state.triggerR = isActionDown ? 1.0f : 0f;
-                    state.setPressed(ExternalController.IDX_BUTTON_R2, isActionDown);
-                } else
-                    state.setPressed(buttonIdx, isActionDown);
-            }
-            else if (binding == Binding.GAMEPAD_LEFT_THUMB_UP || binding == Binding.GAMEPAD_LEFT_THUMB_DOWN) {
-                state.thumbLY = updateBaseStickAndGetMixedValue(binding, isActionDown, offset);
-            }
-            else if (binding == Binding.GAMEPAD_LEFT_THUMB_LEFT || binding == Binding.GAMEPAD_LEFT_THUMB_RIGHT) {
-                state.thumbLX = updateBaseStickAndGetMixedValue(binding, isActionDown, offset);
-            }
-            else if (binding == Binding.GAMEPAD_RIGHT_THUMB_UP || binding == Binding.GAMEPAD_RIGHT_THUMB_DOWN) {
-                state.thumbRY = updateBaseStickAndGetMixedValue(binding, isActionDown, offset);
-            }
-            else if (binding == Binding.GAMEPAD_RIGHT_THUMB_LEFT || binding == Binding.GAMEPAD_RIGHT_THUMB_RIGHT) {
-                state.thumbRX = updateBaseStickAndGetMixedValue(binding, isActionDown, offset);
-            }
-            else if (binding == Binding.GAMEPAD_DPAD_UP || binding == Binding.GAMEPAD_DPAD_RIGHT ||
-                     binding == Binding.GAMEPAD_DPAD_DOWN || binding == Binding.GAMEPAD_DPAD_LEFT) {
-                state.dpad[binding.ordinal() - Binding.GAMEPAD_DPAD_UP.ordinal()] = isActionDown;
-            }
-
-            if (winHandler != null) {
-                ExternalController controller = winHandler.getCurrentController();
-                if (controller != null) controller.state.copy(state);
-            }
+            if (!binding.isGamepadAxis() && holdGamepadRelease(binding, isActionDown)) return;
+            applyGamepadBinding(binding, isActionDown, offset);
         }
         else {
             if (binding == Binding.SHOW_KEYBOARD) {
@@ -1792,6 +1788,76 @@ public class InputControlsView extends View {
                     else binding.inject(xServer, false);
                 }
             }
+        }
+    }
+
+    /**
+     * Notes when a gamepad button goes down, and on release holds it back until the button has been down
+     * GAMEPAD_MIN_PRESS_MS, so a quick tap on an on-screen button still lasts a frame the game reads. Returns
+     * whether the release was held back; the held-back release commits the gamepad state when it runs.
+     */
+    private boolean holdGamepadRelease(final Binding binding, boolean isActionDown) {
+        long now = SystemClock.uptimeMillis();
+        if (isActionDown) {
+            Runnable pending = pendingGamepadReleases.remove(binding);
+            if (pending != null) gamepadTimingHandler.removeCallbacks(pending);
+            if (!gamepadPressTimes.containsKey(binding)) gamepadPressTimes.put(binding, now);
+            return false;
+        }
+        Long pressedAt = gamepadPressTimes.remove(binding);
+        long remaining = pressedAt != null ? GAMEPAD_MIN_PRESS_MS - (now - pressedAt) : 0;
+        if (remaining <= 0) return false;
+        Runnable release = new Runnable() {
+            @Override
+            public void run() {
+                if (pendingGamepadReleases.get(binding) != this) return;
+                pendingGamepadReleases.remove(binding);
+                applyGamepadBinding(binding, false, 0);
+                commitGamepadState();
+            }
+        };
+        Runnable previous = pendingGamepadReleases.put(binding, release);
+        if (previous != null) gamepadTimingHandler.removeCallbacks(previous);
+        gamepadTimingHandler.postDelayed(release, remaining);
+        return true;
+    }
+
+    private void applyGamepadBinding(Binding binding, boolean isActionDown, float offset) {
+        if (profile == null) return;
+        WinHandler winHandler = xServer != null ? xServer.getWinHandler() : null;
+        GamepadState state = profile.getGamepadState();
+
+        int buttonIdx = binding.ordinal() - Binding.GAMEPAD_BUTTON_A.ordinal();
+        if (buttonIdx <= ExternalController.IDX_BUTTON_R2) {
+            if (buttonIdx == ExternalController.IDX_BUTTON_L2) {
+                state.triggerL = isActionDown ? 1.0f : 0f;
+                state.setPressed(ExternalController.IDX_BUTTON_L2, isActionDown);
+            } else if (buttonIdx == ExternalController.IDX_BUTTON_R2) {
+                state.triggerR = isActionDown ? 1.0f : 0f;
+                state.setPressed(ExternalController.IDX_BUTTON_R2, isActionDown);
+            } else
+                state.setPressed(buttonIdx, isActionDown);
+        }
+        else if (binding == Binding.GAMEPAD_LEFT_THUMB_UP || binding == Binding.GAMEPAD_LEFT_THUMB_DOWN) {
+            state.thumbLY = updateBaseStickAndGetMixedValue(binding, isActionDown, offset);
+        }
+        else if (binding == Binding.GAMEPAD_LEFT_THUMB_LEFT || binding == Binding.GAMEPAD_LEFT_THUMB_RIGHT) {
+            state.thumbLX = updateBaseStickAndGetMixedValue(binding, isActionDown, offset);
+        }
+        else if (binding == Binding.GAMEPAD_RIGHT_THUMB_UP || binding == Binding.GAMEPAD_RIGHT_THUMB_DOWN) {
+            state.thumbRY = updateBaseStickAndGetMixedValue(binding, isActionDown, offset);
+        }
+        else if (binding == Binding.GAMEPAD_RIGHT_THUMB_LEFT || binding == Binding.GAMEPAD_RIGHT_THUMB_RIGHT) {
+            state.thumbRX = updateBaseStickAndGetMixedValue(binding, isActionDown, offset);
+        }
+        else if (binding == Binding.GAMEPAD_DPAD_UP || binding == Binding.GAMEPAD_DPAD_RIGHT ||
+                 binding == Binding.GAMEPAD_DPAD_DOWN || binding == Binding.GAMEPAD_DPAD_LEFT) {
+            state.dpad[binding.ordinal() - Binding.GAMEPAD_DPAD_UP.ordinal()] = isActionDown;
+        }
+
+        if (winHandler != null) {
+            ExternalController controller = winHandler.getCurrentController();
+            if (controller != null) controller.state.copy(state);
         }
     }
 
