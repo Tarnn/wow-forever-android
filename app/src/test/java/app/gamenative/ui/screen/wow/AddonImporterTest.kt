@@ -103,4 +103,38 @@ class AddonImporterTest {
         assertTrue(File(addonsDir, "Bar/old.lua").isFile)
         assertFalse(File(addonsDir, ".Bar.installing").exists())
     }
+
+    @Test
+    fun install_refusesAZipMissingAnExpectedFolderWithoutTouchingAnything() {
+        AddonImporter.install(zip("Questie/Questie.toc", "Questie/old.lua", "QuestieDB/QuestieDB.toc"), addonsDir)
+
+        assertThrows(IOException::class.java) {
+            AddonImporter.install(zip("Questie/Questie.toc", "Questie/new.lua"), addonsDir, expectedFolders = setOf("Questie", "QuestieDB"))
+        }
+
+        assertTrue(File(addonsDir, "Questie/old.lua").isFile)
+        assertFalse(File(addonsDir, "Questie/new.lua").exists())
+    }
+
+    @Test
+    fun install_replacesTheOldCopyAndLeavesNoBackups() {
+        AddonImporter.install(zip("Baz/Baz.toc", "Baz/old.lua"), addonsDir)
+        AddonImporter.install(zip("Baz/Baz.toc", "Baz/new.lua"), addonsDir)
+
+        assertTrue(File(addonsDir, "Baz/new.lua").isFile)
+        assertFalse(File(addonsDir, "Baz/old.lua").exists())
+        assertEquals(listOf("Baz"), addonsDir.list()!!.sorted())
+    }
+
+    @Test
+    fun install_restoresABackupLeftByAnInterruptedSwap() {
+        File(addonsDir, ".Qux.backup").mkdirs()
+        File(addonsDir, ".Qux.backup/kept.lua").writeText("kept")
+
+        AddonImporter.install(zip("Other/Other.toc"), addonsDir)
+        AddonImporter.install(zip("Qux/Qux.toc", "Qux/new.lua"), addonsDir)
+
+        assertTrue(File(addonsDir, "Qux/new.lua").isFile)
+        assertFalse(File(addonsDir, ".Qux.backup").exists())
+    }
 }

@@ -836,6 +836,14 @@ fun XServerScreen(
         applyFpsLimiterToEngines(effectiveFpsLimit())
     }
 
+    // The background and heat caps. With frame generation (LSFG) on, the layer does the pacing and the engines get no
+    // cap, so the layer is given the cap live too, without changing the player's saved setting.
+    fun applyAutomaticFrameCap() {
+        val limit = effectiveFpsLimit()
+        applyFpsLimiterToEngines(limit)
+        if (isLsfgAvailable && lsfgMultiplier >= 2) LsfgQuickMenuHelper.applyLiveFpsCap(container, limit)
+    }
+
     // The game keeps running in the background so it stays connected (suspend policy "never"), drawing frames no one
     // sees: cap it hard until it's visible again. Applied straight from the callbacks, since Compose doesn't recompose
     // while the app is in the background.
@@ -848,7 +856,7 @@ fun XServerScreen(
             }
             if (visible != isGameVisible) {
                 isGameVisible = visible
-                applyFpsLimiterToEngines(effectiveFpsLimit())
+                applyAutomaticFrameCap()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -863,7 +871,7 @@ fun XServerScreen(
             val hot = nextHotState(isPhoneHot, status)
             if (hot != isPhoneHot) {
                 isPhoneHot = hot
-                applyFpsLimiterToEngines(effectiveFpsLimit())
+                applyAutomaticFrameCap()
                 SnackbarManager.show(
                     if (hot) "Your phone is hot, so WoW is capped at $HOT_FPS_CAP FPS until it cools down." else "Your phone has cooled down: frame cap lifted.",
                 )

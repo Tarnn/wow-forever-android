@@ -133,6 +133,35 @@ object Net {
         val expected = PINNED_SHA256[fileName]
         if (expected == null) Timber.w("No pinned SHA-256 for $fileName; installing it unverified")
         fetchFile(url, dest, onProgress, expected)
+        if (expected != null) markVerified(dest, expected)
+    }
+
+    /**
+     * Whether a cached [file] downloaded as [fileName] may be used: true if no hash is pinned for it, else whether it
+     * matches the pin. Files cached before pinning (or changed since) are hashed once; the result is remembered in a
+     * marker next to the file, tied to its size and modification time, so normal launches don't re-hash 180 MB.
+     */
+    @JvmStatic
+    fun isCachedFileTrusted(fileName: String, file: File): Boolean {
+        val expected = PINNED_SHA256[fileName] ?: return true
+        if (!file.isFile) return false
+        val marker = verifiedMarker(file)
+        if (marker.isFile && marker.readText() == markerText(file, expected)) return true
+        if (sha256(file) != expected) {
+            Timber.w("Cached $fileName doesn't match its pinned SHA-256")
+            return false
+        }
+        markVerified(file, expected)
+        return true
+    }
+
+    private fun verifiedMarker(file: File) = File(file.parentFile, ".${file.name}.verified")
+
+    private fun markerText(file: File, sha256: String) = "$sha256 ${file.length()} ${file.lastModified()}"
+
+    internal fun markVerified(file: File, sha256: String) {
+        runCatching { verifiedMarker(file).writeText(markerText(file, sha256)) }
+            .onFailure { Timber.w(it, "Couldn't record that ${file.name} was verified") }
     }
 
     suspend fun fetchFileWithFallback(

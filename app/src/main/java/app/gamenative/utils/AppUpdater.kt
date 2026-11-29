@@ -32,8 +32,8 @@ object AppUpdater {
         val notes: String,
         val downloadUrl: String,
         val sizeBytes: Long,
-        /** The asset's SHA-256 (lowercase hex) from GitHub's "digest" field, when it lists one. */
-        val sha256: String? = null,
+        /** The asset's SHA-256 (lowercase hex) from GitHub's "digest" field. Required: a release without one isn't offered. */
+        val sha256: String,
     )
 
     fun isNewer(latest: String, current: String = BuildConfig.VERSION_NAME): Boolean {
@@ -68,14 +68,16 @@ object AppUpdater {
             val name = asset.optString("name")
             val url = asset.optString("browser_download_url")
             if (name.endsWith(".apk", ignoreCase = true) && url.isNotBlank()) {
+                // GitHub publishes a SHA-256 digest for every release asset; without one the download can't be checked.
+                val sha256 = asset.optString("digest").takeIf { it.startsWith("sha256:", ignoreCase = true) }
+                    ?.substringAfter(':')?.lowercase()?.takeIf { it.matches(Regex("[0-9a-f]{64}")) } ?: continue
                 return Release(
                     version = tag.trimStart('v', 'V'),
                     name = json.optString("name", tag),
                     notes = json.optString("body"),
                     downloadUrl = url,
                     sizeBytes = asset.optLong("size", 0L),
-                    sha256 = asset.optString("digest").takeIf { it.startsWith("sha256:", ignoreCase = true) }
-                        ?.substringAfter(':')?.lowercase()?.takeIf { it.length == 64 },
+                    sha256 = sha256,
                 )
             }
         }
@@ -121,11 +123,9 @@ object AppUpdater {
     }
 
     private fun isTrusted(context: Context, release: Release, apk: File): Boolean {
-        release.sha256?.let { expected ->
-            if (Net.sha256(apk) != expected) {
-                Timber.w("Update ${release.version} doesn't match its published SHA-256")
-                return false
-            }
+        if (Net.sha256(apk) != release.sha256) {
+            Timber.w("Update ${release.version} doesn't match its published SHA-256")
+            return false
         }
         return isSignedLikeInstalled(context, apk)
     }

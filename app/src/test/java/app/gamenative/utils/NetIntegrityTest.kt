@@ -2,6 +2,7 @@ package app.gamenative.utils
 
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -29,5 +30,18 @@ class NetIntegrityTest {
     @Test
     fun pinnedHashes_coverTheRootFilesystem() {
         assertTrue("imagefs_bionic.txz" in Net.PINNED_SHA256)
+    }
+
+    @Test
+    fun cachedFile_unpinnedIsTrusted_pinnedMismatchIsNot() {
+        val dir = createTempDir("net-cache")
+        try {
+            val file = File(dir, "x.tzst").apply { writeText("not the real file") }
+            assertTrue(Net.isCachedFileTrusted("container_files/not-pinned.tzst", file))
+            assertFalse(Net.isCachedFileTrusted("imagefs_bionic.txz", file))
+            assertFalse(File(dir, ".x.tzst.verified").exists())
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 }

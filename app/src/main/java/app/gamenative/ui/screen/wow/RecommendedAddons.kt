@@ -3,7 +3,6 @@ package app.gamenative.ui.screen.wow
 import android.content.Context
 import app.gamenative.utils.Net
 import java.io.File
-import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
@@ -101,10 +100,7 @@ object RecommendedAddons {
         val zip = File(context.cacheDir, "recommended-${addon.name.lowercase()}.zip")
         try {
             Net.fetchFile(release.downloadUrl, zip, onProgress, release.sha256)
-            val installed = AddonImporter.install(zip, addonsDir)
-            if (addon.folders.any { it !in installed }) {
-                throw IOException("The ${addon.title} download didn't contain the expected add-on folders")
-            }
+            val installed = AddonImporter.install(zip, addonsDir, expectedFolders = addon.folders.toSet())
             prefs(context).edit().putString(addon.name, release.tag).apply()
             installed
         } finally {

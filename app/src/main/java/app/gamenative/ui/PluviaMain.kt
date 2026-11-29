@@ -485,7 +485,11 @@ fun preLaunchApp(
 
             try {
                 val imageFsArchive = "imagefs_bionic.txz"
-                if (!File(context.filesDir, imageFsArchive).exists() && context.assets.list("")?.contains(imageFsArchive) != true) {
+                val cachedImageFs = File(context.filesDir, imageFsArchive)
+                // A copy cached before hashes were pinned (or changed since) is checked once, and fetched again if it
+                // doesn't match.
+                if (cachedImageFs.exists() && !Net.isCachedFileTrusted(imageFsArchive, cachedImageFs)) cachedImageFs.delete()
+                if (!cachedImageFs.exists() && context.assets.list("")?.contains(imageFsArchive) != true) {
                     setLoadingMessage("Downloading first-time files")
                     Net.fetchFileWithFallback(imageFsArchive, File(context.filesDir, imageFsArchive), setLoadingProgress)
                 }

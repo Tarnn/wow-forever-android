@@ -66,7 +66,8 @@ class AppUpdaterTest {
                     {
                         "name": "WoW-Forever.apk",
                         "browser_download_url": "https://github.com/jaredgei/wow-forever-android/releases/download/v2.1.3/WoW-Forever.apk",
-                        "size": 160000000
+                        "size": 160000000,
+                        "digest": "sha256:abababababababababababababababababababababababababababababababab"
                     }
                 ]
             }
@@ -80,6 +81,7 @@ class AppUpdaterTest {
         assertEquals("Bug fixes and improvements", release?.notes)
         assertEquals("https://github.com/jaredgei/wow-forever-android/releases/download/v2.1.3/WoW-Forever.apk", release?.downloadUrl)
         assertEquals(160000000L, release?.sizeBytes)
+        assertEquals("ab".repeat(32), release?.sha256)
     }
 
     @Test
@@ -150,7 +152,7 @@ class AppUpdaterTest {
     }
 
     @Test
-    fun parseRelease_withoutDigest_hasNoSha256() {
+    fun parseRelease_withoutDigest_isNotOffered() {
         val json = """
             {
                 "tag_name": "v9.0.0",
@@ -160,6 +162,6 @@ class AppUpdaterTest {
             }
         """.trimIndent()
 
-        assertNull(AppUpdater.parseRelease(json, "2.4.7")?.sha256)
+        assertNull(AppUpdater.parseRelease(json, "2.4.7"))
     }
 }

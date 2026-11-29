@@ -1474,7 +1474,11 @@ public class InputControlsView extends View {
                                 touchpadPointers.size() > 0
                         );
                     }
-                    if (!handled) {
+                    // In tabletop layout the touchpad ends at the fold, and a touch below it that misses the controls
+                    // must not reach the game (it would click the game's bottom edge).
+                    boolean belowTouchpad = touchpadView.getHeight() > 0 && touchpadView.getHeight() < getHeight()
+                            && y >= touchpadView.getHeight();
+                    if (!handled && !belowTouchpad) {
                         if (!lookThroughPointerState.isActive()) {
                             touchpadPointers.put(pointerId, true);
                             touchpadView.onTouchEvent(event);

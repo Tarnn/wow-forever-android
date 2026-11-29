@@ -118,11 +118,18 @@ public class ContainerManager {
             data.put("id", containerId);
 
             File containerDir = new File(homeDir, ImageFs.USER+"-"+containerId);
-            // A folder without a loaded container is left by a creation that was interrupted (app killed) before its
-            // config was saved. Without this, mkdirs() fails on it and every later attempt does too.
+            // A folder with no config file at all is left by a creation that was interrupted (app killed): the config is
+            // saved last. Without this, mkdirs() fails on it and every later attempt does too. A folder whose config
+            // exists but can't be read is kept, since it may hold a prefix worth recovering.
             if (containerDir.exists() && getContainerById(containerId) == null) {
-                Log.w("ContainerManager", "Removing the unfinished container folder " + containerDir.getName());
-                FileUtils.delete(containerDir);
+                Container probe = new Container(containerId);
+                probe.setRootDir(containerDir);
+                if (!probe.getConfigFile().exists()) {
+                    Log.w("ContainerManager", "Removing the unfinished container folder " + containerDir.getName());
+                    FileUtils.delete(containerDir);
+                } else {
+                    Log.e("ContainerManager", "Container folder has an unreadable config, keeping it: " + containerDir);
+                }
             }
             if (!containerDir.mkdirs()) return null;
 
