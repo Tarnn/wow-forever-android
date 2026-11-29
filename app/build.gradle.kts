@@ -45,8 +45,8 @@ android {
         manifestPlaceholders["screenOrientation"] = "unspecified"
         buildConfigField("boolean", "XR_BUILD", "false")
 
-        versionCode = 257
-        versionName = "2.4.7"
+        versionCode = 258
+        versionName = "2.5.0"
 
         buildConfigField("boolean", "GOLD", "false")
         // GitHub repository (owner/name) whose latest release the in-app updater offers. Only releases signed with

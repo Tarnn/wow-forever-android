@@ -39,6 +39,23 @@ Every outbound host belongs to one of these:
 - GitHub, for the app updater
 - GameNative's download server `downloads.gamenative.app` and its Cloudflare R2 fallback, both inherited unchanged from upstream GameNative. The fallback serves byte-identical files.
 
+### Libraries and bundled components
+
+No malicious package or library was found.
+- **Gradle dependencies:**
+  - All 186 runtime libraries in the release build resolve from Google's Maven repository or Maven Central.
+  - They come from established publishers: AndroidX/Google, JetBrains, Square (OkHttp, Okio), Apache Commons, Dagger/Hilt, Timber, zstd-jni and compose-settings.
+  - There are no look-alike package names and no other repositories, and `FAIL_ON_PROJECT_REPOS` is set.
+  - `org.tukaani:xz` is the Java XZ library, not the C `xz-utils` that had the 2024 backdoor.
+- **Build-time runtime bundles:** these are fetched by `tools/fetch_components.sh` and match `tools/components.sha256`. They were unpacked and scanned statically.
+  - **Proton 11 ARM64EC:** about 2,200 Wine files carrying Wine's builtin marker. Its prefix has no autostart entries, a standard set of root certificates and a clean hosts file.
+  - **DXVK 2.4.1:** only `dxgi.dll` and `d3d11.dll`, with no networking imports.
+  - **Both Turnip drivers:** only the standard Vulkan driver entry points, with no networking.
+  - The sweep found no mining, wallet or exfiltration indicators. Every install path stays inside its component.
+  - Two oddities in the Proton prefix:
+    - `notepad.exe` is the third-party AkelPad editor.
+    - Windows drive `D:` maps to the phone's `Download` folder, as in upstream Winlator.
+
 ## Fixed in this fork
 
 | Issue | Risk | Fix |
@@ -48,6 +65,7 @@ Every outbound host belongs to one of these:
 | Tar extraction had no path-traversal guard. | A malicious archive could write outside its destination. | Entries containing a `..` segment are skipped (`TarCompressorUtils.escapesDestination`). |
 | The on-screen keyboard bridge logged typed characters at debug and verbose level. Release builds drop those levels, but a warning-level line also carried the character. | Typed passwords and chat could end up in logcat on debug builds. | These log lines no longer contain the text, characters or key codes (`IMEInputReceiver.kt`). |
 | WinHandler's UDP port 7947 was bound to every network interface. | Devices on the same Wi-Fi could send it spoofed requests. | It is now bound to `127.0.0.1` only (`WinHandler.java`). |
+| The release workflow used GitHub Actions by floating tag. Checkout also left the job's token in `.git/config` while the build ran third-party Gradle plugins. | This public repo's signing secrets are in that job. | The actions are pinned to commit SHAs, and checkout uses `persist-credentials: false` (`release.yml`). |
 | The Gradle wrapper had no distribution checksum. | A swapped Gradle download would go unnoticed. | `distributionSha256Sum` is now set, and was verified against services.gradle.org. The committed `gradle-wrapper.jar` also matches Gradle 8.12.1's official checksum. |
 
 ## Remaining risks (not fixed, by design or needing your decision)
