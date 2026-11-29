@@ -42,9 +42,9 @@ Requirements:
 
 ### 1. Install the app
 
-Download `WoW-Forever.apk` from this fork's [latest release](https://github.com/Tarnn/wow-forever-android/releases/latest) (or build it, below) and install it on your device. The in-app updater only offers this fork's releases, and only installs one signed with the same key as the app you have. The app's package name is `app.wowforever`, so it can sit alongside GameNative or Winlator.
+Download `WoW-Forever.apk` from this fork's [latest release](https://github.com/Tarnn/wow-forever-android-fold/releases/latest) (or build it, below) and install it on your device. The in-app updater only offers this fork's releases, and only installs one signed with the same key as the app you have. The app's package name is `app.wowforever`, so it can sit alongside GameNative or Winlator.
 
-Releases from v2.4.5 on have a build provenance attestation: a signed record that this repository's release workflow built that exact file, and from which commit. To check a download, run `gh attestation verify WoW-Forever.apk --repo Tarnn/wow-forever-android` with the [GitHub CLI](https://cli.github.com) (use `--repo jaredgei/wow-forever-android` for the original project's releases).
+Releases from v2.4.5 on have a build provenance attestation: a signed record that this repository's release workflow built that exact file, and from which commit. To check a download, run `gh attestation verify WoW-Forever.apk --repo Tarnn/wow-forever-android-fold` with the [GitHub CLI](https://cli.github.com) (use `--repo jaredgei/wow-forever-android` for the original project's releases).
 
 ### 2. Install the game
 
