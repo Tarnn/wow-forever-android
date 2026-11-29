@@ -7,6 +7,7 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
+import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import android.view.Display
@@ -111,13 +112,17 @@ import app.gamenative.ui.data.PerformanceHudConfig
 import app.gamenative.ui.data.PerformanceHudSize
 import app.gamenative.ui.data.XServerState
 import app.gamenative.GameSessionService
+import app.gamenative.ui.screen.wow.HeatGuard
 import app.gamenative.ui.screen.wow.TabletopMode
 import app.gamenative.ui.screen.wow.WowMachineIdentity
 import app.gamenative.ui.widget.PerformanceHudView
 import app.gamenative.utils.AssetUtils
 import app.gamenative.utils.ContainerUtils
 import app.gamenative.utils.Foldable
+import app.gamenative.utils.HOT_FPS_CAP
 import app.gamenative.utils.Hinge
+import app.gamenative.utils.effectiveFrameCap
+import app.gamenative.utils.nextHotState
 import app.gamenative.utils.isScreenShapeMismatch
 import app.gamenative.utils.landscapeSize
 import app.gamenative.utils.tabletopGameHeight
@@ -658,6 +663,9 @@ fun XServerScreen(
     var detectedMaxRefreshRateHz by remember { mutableIntStateOf(detectMaxRefreshRateHz(context, null)) }
     var fpsLimiterEnabled by rememberSaveable(container.id) { mutableStateOf(initialFpsLimiterEnabled(container)) }
     var fpsLimiterTarget by rememberSaveable(container.id) { mutableIntStateOf(initialFpsLimiterTarget(container)) }
+    // Tighten the player's frame cap while the game can't be seen, and (heat guard) while the phone is hot.
+    var isGameVisible by remember { mutableStateOf(true) }
+    var isPhoneHot by remember { mutableStateOf(false) }
 
     val gyroOverlaySuppressed = showQuickMenu || keepPausedForEditor || showElementEditor ||
         showPhysicalControllerDialog || showTouchGestureDialog || showShooterModeDialog ||
@@ -771,7 +779,7 @@ fun XServerScreen(
     }
 
     fun effectiveFpsLimit(): Int =
-        if (fpsLimiterEnabled) fpsLimiterTarget else 0
+        effectiveFrameCap(if (fpsLimiterEnabled) fpsLimiterTarget else 0, hot = isPhoneHot, visible = isGameVisible)
 
     fun applyLsfgSettings() {
         LsfgQuickMenuHelper.applySettings(
@@ -825,6 +833,44 @@ fun XServerScreen(
             fpsLimiterTarget = clampedTarget
         }
         applyFpsLimiterToEngines(effectiveFpsLimit())
+    }
+
+    // The game keeps running in the background so it stays connected (suspend policy "never"), drawing frames no one
+    // sees: cap it hard until it's visible again. Applied straight from the callbacks, since Compose doesn't recompose
+    // while the app is in the background.
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            val visible = when (event) {
+                Lifecycle.Event.ON_STOP -> false
+                Lifecycle.Event.ON_START -> true
+                else -> return@LifecycleEventObserver
+            }
+            if (visible != isGameVisible) {
+                isGameVisible = visible
+                applyFpsLimiterToEngines(effectiveFpsLimit())
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // Heat guard: Android's thermal status, with hysteresis, so a phone throttling hard runs a steady 30 FPS instead.
+    DisposableEffect(Unit) {
+        val powerManager = context.getSystemService(PowerManager::class.java)
+        if (powerManager == null || !HeatGuard.enabled(context)) return@DisposableEffect onDispose { }
+        val listener = PowerManager.OnThermalStatusChangedListener { status ->
+            val hot = nextHotState(isPhoneHot, status)
+            if (hot != isPhoneHot) {
+                isPhoneHot = hot
+                applyFpsLimiterToEngines(effectiveFpsLimit())
+                SnackbarManager.show(
+                    if (hot) "Your phone is hot, so WoW is capped at $HOT_FPS_CAP FPS until it cools down." else "Your phone has cooled down: frame cap lifted.",
+                )
+            }
+        }
+        // Delivered on the main thread, like the Compose state it writes.
+        powerManager.addThermalStatusListener(ContextCompat.getMainExecutor(context), listener)
+        onDispose { powerManager.removeThermalStatusListener(listener) }
     }
 
     fun restorePerformanceHudPosition() {

@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.TabletAndroid
+import androidx.compose.material.icons.filled.Thermostat
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -117,6 +118,7 @@ fun WoWForeverScreen(
     val isFoldable = remember(hinge) { Foldable.isFoldable(context) }
     var screenFit by remember(isFoldable) { mutableStateOf(ScreenFit.current(context)) }
     var tabletopMode by remember { mutableStateOf(TabletopMode.enabled(context)) }
+    var heatGuard by remember { mutableStateOf(HeatGuard.enabled(context)) }
     var showLoginDialog by remember { mutableStateOf(false) }
     var statusText by remember { mutableStateOf(READY_STATUS) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -525,6 +527,17 @@ fun WoWForeverScreen(
                         OptionMenu("Resolution: ${resolution.label}", Icons.Default.AspectRatio, RenderResolution.entries, resolution, { it.label }, !isLaunching) {
                             RenderResolution.save(context, it)
                             resolution = it
+                        }
+                        OptionMenu(
+                            "Heat guard: ${if (heatGuard) "On" else "Off"}",
+                            Icons.Default.Thermostat,
+                            listOf(true, false),
+                            heatGuard,
+                            { if (it) "On (30 FPS when the phone is hot)" else "Off" },
+                            !isLaunching,
+                        ) {
+                            HeatGuard.save(context, it)
+                            heatGuard = it
                         }
                         if (isFoldable) {
                             OptionMenu(
@@ -1089,6 +1102,21 @@ object TabletopMode {
 
     fun save(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_TABLETOP, enabled).apply()
+    }
+}
+
+/**
+ * Caps the game at 30 FPS while Android reports the phone as hot (thermal status SEVERE), until it has cooled back down.
+ * Thin phones like the Fold 7 otherwise throttle hard and stutter; a steady 30 is smoother than a throttled 60. On by
+ * default. The game is always capped low while it can't be seen, whatever this is set to.
+ */
+object HeatGuard {
+    private const val KEY_HEAT_GUARD = "heat_guard"
+
+    fun enabled(context: Context): Boolean = prefs(context).getBoolean(KEY_HEAT_GUARD, true)
+
+    fun save(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_HEAT_GUARD, enabled).apply()
     }
 }
 
