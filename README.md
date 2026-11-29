@@ -111,6 +111,7 @@ Once your game files and Battle.net credentials are configured, the app automati
   - **Back up settings** saves it as a `.zip` wherever you pick, such as Downloads or a cloud drive, so it outlives a reinstall. Your Battle.net password is never in it.
   - **Restore settings** puts a backup back, after asking. Your current settings stay until the restore has finished, so a bad file changes nothing.
   - **Reset UI** is [Blizzard's fix](https://us.support.blizzard.com/en/article/7549) for a broken UI or add-on errors. It renames `Cache`, `Interface` and `WTF` in `_forever_` to `CacheOld`, `InterfaceOld` and `WTFOld`, replacing any left by an earlier reset, and WoW starts without add-ons and with default settings. Nothing else is deleted: rename a folder back to undo it. Back up first to get your settings back in one tap.
+- **Storage:** **Storage** on the setup screen shows how big the game data (`Data/`) has grown and how much space is left, and warns below 5 GB free, since the game keeps streaming data in as you play. It can clear `_forever_/Cache`, `Errors` and `Logs`, which WoW refills by itself. It also sets the screenshot quality (Default 3, High 8 or Max 10) from the next launch; screenshots are saved in `_forever_/Screenshots`.
 
 ### Foldables (Galaxy Z Fold)
 

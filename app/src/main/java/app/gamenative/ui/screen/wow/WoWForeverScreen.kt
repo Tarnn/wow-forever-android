@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SettingsBackupRestore
+import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.TabletAndroid
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Warning
@@ -145,6 +146,7 @@ fun WoWForeverScreen(
     // A settings zip picked to restore, waiting for the player to confirm.
     var pendingRestore by remember { mutableStateOf<Uri?>(null) }
     var settingsBusy by remember { mutableStateOf(false) }
+    var showStorage by remember { mutableStateOf(false) }
     var showLoginDialog by remember { mutableStateOf(false) }
     var showAddonsDialog by remember { mutableStateOf(false) }
     var statusText by remember { mutableStateOf(READY_STATUS) }
@@ -888,6 +890,7 @@ fun WoWForeverScreen(
                                     "Reset UI" to { showResetUi = true },
                                 ),
                             )
+                            LinkButton("Storage", Icons.Default.Storage) { showStorage = true }
                         }
                         LinkButton(
                             text = "Password login",
@@ -971,6 +974,15 @@ fun WoWForeverScreen(
                 resetUi()
             },
             onDismiss = { showResetUi = false },
+        )
+    }
+
+    if (showStorage) {
+        StorageDialog(
+            gameRoot = File(gamePath),
+            enabled = files.hasStorageAccess && !isLaunching && !isUpdating,
+            onStorageDenied = ::denyStorageAccess,
+            onDismiss = { showStorage = false },
         )
     }
 
@@ -1364,6 +1376,36 @@ object SharpUi {
     }
 }
 
+/**
+ * The JPEG quality of in-game screenshots (CVar screenshotQuality, 1-10), which land in the flavor folder's
+ * Screenshots. WoW's default of 3 is low enough to show blocky artifacts.
+ */
+enum class ScreenshotQuality(val value: Int, val label: String) {
+    DEFAULT(3, "Default (3)"), HIGH(8, "High (8)"), MAX(10, "Max (10)");
+
+    companion object {
+        private const val KEY_SCREENSHOT_QUALITY = "screenshot_quality"
+
+        /** The quality picked in the Storage panel, written at each launch, or null to leave Config.wtf's as it is. */
+        fun saved(context: Context): ScreenshotQuality? =
+            prefs(context).getString(KEY_SCREENSHOT_QUALITY, null)?.let { saved -> entries.firstOrNull { it.name == saved } }
+
+        fun save(context: Context, quality: ScreenshotQuality) {
+            prefs(context).edit().putString(KEY_SCREENSHOT_QUALITY, quality.name).apply()
+        }
+
+        /**
+         * The quality the next launch uses: the one picked, else the one in [gameRoot]'s Config.wtf, or null when
+         * that's a value none of these match. Reads the file, so call it off the main thread.
+         */
+        fun current(context: Context, gameRoot: File): ScreenshotQuality? = saved(context) ?: run {
+            val value = runCatching { File(gameRoot, CONFIG_WTF).takeIf { it.isFile }?.readLines() }.getOrNull()
+                ?.let(::readCvars)?.get(SCREENSHOT_QUALITY)
+            if (value == null) DEFAULT else value.toIntOrNull()?.let { number -> entries.firstOrNull { it.value == number } }
+        }
+    }
+}
+
 /** A 30 FPS cap and lighter sound mixing, for longer play on battery (see [launcherCvars]). Off by default. */
 object BatterySaver {
     private const val KEY_BATTERY_SAVER = "battery_saver"
@@ -1730,7 +1772,7 @@ private fun prepareLaunch(
             screenSize = screenSize,
             sharpUiRenderScale = sharpUiRenderScale,
             batterySaver = BatterySaver.enabled(context),
-            screenshotQuality = null,
+            screenshotQuality = ScreenshotQuality.saved(context)?.value,
             written = LauncherCvarRecord.load(context),
         )
         LauncherCvarRecord.save(context, ensureGameConfig(gameRoot, screenSize, GameRegion.saved(context), cvars))
