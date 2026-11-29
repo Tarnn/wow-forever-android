@@ -2,6 +2,7 @@ package app.gamenative.ui.screen.wow
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RecommendedAddonsTest {
@@ -43,6 +44,24 @@ class RecommendedAddonsTest {
             "bundle/v12.16.0+v1.1.7",
             RecommendedAddons.parseLatestRelease(release(asset("RXPGuides-v4.11.40.zip")), RecommendedAddon.RESTEDXP.asset)?.tag,
         )
+    }
+
+    @Test
+    fun picksConsolePortsZipButNotItsReleaseJson() {
+        val parsed = RecommendedAddons.parseLatestRelease(
+            release(asset("release.json"), asset("ConsolePort-3.3.17.zip")),
+            RecommendedAddon.CONSOLEPORT.asset,
+        )
+        assertTrue(parsed?.downloadUrl?.endsWith("/ConsolePort-3.3.17.zip") == true)
+        assertNull(RecommendedAddons.parseLatestRelease(release(asset("ConsolePort-3.3.17.zip")), RecommendedAddon.QUESTIE.asset))
+        assertNull(RecommendedAddons.parseLatestRelease(release(asset("Questie-v1.zip")), RecommendedAddon.CONSOLEPORT.asset))
+    }
+
+    @Test
+    fun consolePortNeedsItsCoreModules() {
+        // Its release zip has one folder per module, so the main add-on alone isn't a full install.
+        assertTrue(RecommendedAddon.CONSOLEPORT.folders.containsAll(listOf("ConsolePort", "ConsolePort_Config")))
+        assertTrue(RecommendedAddon.entries.all { it.folders.isNotEmpty() })
     }
 
     @Test

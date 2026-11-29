@@ -797,7 +797,7 @@ fun WoWForeverScreen(
                             LinkButton("Add-on", Icons.Default.Extension, enabled = !isLaunching && !isUpdating) {
                                 addonPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
                             }
-                            LinkButton("Questing add-ons", Icons.Default.Map, enabled = !isLaunching && !isUpdating) {
+                            LinkButton("Recommended add-ons", Icons.Default.Map, enabled = !isLaunching && !isUpdating) {
                                 showAddonsDialog = true
                             }
                         }
