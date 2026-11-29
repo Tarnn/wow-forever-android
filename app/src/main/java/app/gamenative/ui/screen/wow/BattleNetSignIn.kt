@@ -92,6 +92,9 @@ object BattleNetSignIn {
      * boot, which streams assets and plays the intro cinematic before reaching the login screen.
      */
     fun startLoginWatcher(gameRoot: File) {
+        // A newer launch supersedes any watcher still running from an earlier one (a quick relaunch after a failed
+        // login or a crash at boot), which must then stop without removing the new launch's login.txt.
+        val generation = watcherGeneration.incrementAndGet()
         val flavorDir = File(gameRoot, WowClientDownloader.FLAVOR_DIR)
         val hotfixLog = File(flavorDir, "Logs/Hotfix.log")
         hotfixLog.delete()
@@ -106,7 +109,7 @@ object BattleNetSignIn {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val deadline = System.currentTimeMillis() + 600_000L
-                while (isActive && System.currentTimeMillis() < deadline &&
+                while (isActive && generation == watcherGeneration.get() && System.currentTimeMillis() < deadline &&
                     !(hotfixLog.exists() && hotfixLog.length() > 50_000L) &&
                     !(lastRead.get() > 0 && System.currentTimeMillis() - lastRead.get() > 60_000L)
                 ) {
@@ -114,10 +117,12 @@ object BattleNetSignIn {
                 }
             } finally {
                 observer.stopWatching()
-                removeLoginFile(gameRoot)
+                if (generation == watcherGeneration.get()) removeLoginFile(gameRoot)
             }
         }
     }
+
+    private val watcherGeneration = AtomicLong()
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 

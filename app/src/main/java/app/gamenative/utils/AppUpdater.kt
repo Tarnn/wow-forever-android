@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import app.gamenative.BuildConfig
@@ -50,8 +51,11 @@ object AppUpdater {
             if (lv > cv) return true
             if (lv < cv) return false
         }
-        return false
+        // Same numbers: a final release is newer than its own pre-release (2.5.0 after 2.5.0-rc1).
+        return isPrerelease(current) && !isPrerelease(latest)
     }
+
+    private fun isPrerelease(version: String) = version.trimStart('v', 'V').any { it == '-' || it == '_' || it == '+' }
 
     fun parseRelease(jsonString: String, currentVersion: String = BuildConfig.VERSION_NAME): Release? = runCatching {
         val json = JSONObject(jsonString)
@@ -85,7 +89,8 @@ object AppUpdater {
                 .header("User-Agent", "WoW-Forever-Android")
                 .header("Accept", "application/vnd.github+json")
                 .build()
-            Net.http.newCall(request).execute().use { response ->
+            // The launcher waits for this before auto-launching, so a dead or captive network mustn't hold the boot.
+            Net.quickHttp.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@withContext null
                 val body = response.body?.string() ?: return@withContext null
                 parseRelease(body, currentVersion)
@@ -107,10 +112,10 @@ object AppUpdater {
             onProgress(1f)
             return@withContext dest
         }
-        Net.fetchFile(release.downloadUrl, dest, onProgress)
+        Net.fetchFile(release.downloadUrl, dest, onProgress, release.sha256)
         if (!isTrusted(context, release, dest)) {
             dest.delete()
-            throw IOException("The downloaded update isn't signed by this app's developer, so it wasn't installed")
+            throw IOException("The downloaded update failed verification (its checksum or signing key doesn't match), so it wasn't installed")
         }
         dest
     }
@@ -131,7 +136,14 @@ object AppUpdater {
      */
     fun isSignedLikeInstalled(context: Context, apk: File): Boolean = runCatching {
         val pm = context.packageManager
-        val archive = pm.getPackageArchiveInfo(apk.path, PackageManager.GET_SIGNING_CERTIFICATES) ?: return false
+        // Android 10 only collects an archive's certificates when GET_SIGNATURES is also asked for.
+        @Suppress("DEPRECATION")
+        val archiveFlags = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES
+        } else {
+            PackageManager.GET_SIGNING_CERTIFICATES
+        }
+        val archive = pm.getPackageArchiveInfo(apk.path, archiveFlags) ?: return false
         if (archive.packageName != context.packageName) return false
         val installed = pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
         val installedSigners = currentSigners(installed) ?: return false
@@ -179,12 +191,8 @@ object AppUpdater {
         }
     }
 
+    /** Installs an APK that [download] returned, which has already been verified. */
     fun install(context: Context, apkFile: File) {
-        if (!isSignedLikeInstalled(context, apkFile)) {
-            Timber.w("Not installing ${apkFile.name}: it isn't signed with this app's key")
-            apkFile.delete()
-            return
-        }
         if (!canInstall(context)) {
             openInstallPermissionSettings(context)
             return

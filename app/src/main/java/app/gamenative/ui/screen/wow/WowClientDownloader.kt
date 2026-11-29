@@ -371,7 +371,7 @@ object WowClientDownloader {
                     .apply { if (range != null) header("Range", "bytes=${range.first}-${range.last}") }
                     .build()
                 try {
-                    Net.http.newCall(request).execute().use { response ->
+                    Net.cdnHttp.newCall(request).execute().use { response ->
                         when {
                             // A server that ignores Range answers 200 with the whole file, which isn't the bytes asked for.
                             response.code == (if (range != null) 206 else 200) -> return response.body!!.bytes()

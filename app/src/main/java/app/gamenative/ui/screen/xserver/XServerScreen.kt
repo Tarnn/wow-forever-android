@@ -516,6 +516,7 @@ fun XServerScreen(
 
     // Foldables: the fold crossing the window (null when folded), and whether tabletop play may use it.
     val hinge by Foldable.hinge.collectAsState()
+    val belowFoldGesture = remember { AtomicBoolean(false) }
     val tabletopMode = remember { TabletopMode.enabled(context) }
 
     PluviaApp.events.emit(
@@ -1958,7 +1959,14 @@ fun XServerScreen(
                         false
                     }
                     if (!controlsHandled) {
-                        PluviaApp.touchpadView?.onTouchEvent(event)
+                        val touchpad = PluviaApp.touchpadView
+                        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                            // Tabletop: the touchpad ends at the fold. A touch that starts below it is for the
+                            // on-screen controls only; passed on, it would click the game's bottom edge.
+                            val hostHeight = (touchpad?.parent as? View)?.height ?: 0
+                            belowFoldGesture.set(touchpad != null && touchpad.height in 1 until hostHeight && event.y >= touchpad.height)
+                        }
+                        if (!belowFoldGesture.get()) touchpad?.onTouchEvent(event)
                     }
                 }
                 true

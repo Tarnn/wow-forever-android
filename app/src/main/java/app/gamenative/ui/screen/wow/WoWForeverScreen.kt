@@ -63,6 +63,7 @@ import app.gamenative.ui.screen.xserver.parseScreenSize
 import app.gamenative.ui.util.SnackbarManager
 import app.gamenative.utils.AppUpdater
 import app.gamenative.utils.Foldable
+import app.gamenative.utils.isScreenShapeMismatch
 import app.gamenative.utils.StorageUtils
 import app.gamenative.utils.renderReleaseNotes
 import app.gamenative.utils.tabletopSize
@@ -83,6 +84,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import timber.log.Timber
@@ -91,7 +94,18 @@ import java.io.IOException
 
 object WoWLauncherState {
     var shouldAutoLaunch = true
+
+    /**
+     * True from handing a launch off to [app.gamenative.ui.preLaunchApp] until it finishes (first-run downloads and the
+     * Windows environment install can take minutes, under a loading dialog on top of the launcher). The launcher must
+     * not treat a resume during that time as "back from the game" and remove the login.txt the launch just wrote.
+     */
+    @Volatile
+    var preLaunching = false
 }
+
+/** One launch preparation at a time: a cancelled one keeps running until its blocking file work is done. */
+private val prepareMutex = Mutex()
 
 private const val CONTAINER_ID = "wow_forever"
 private const val READY_STATUS = "Ready to launch"
@@ -219,7 +233,7 @@ fun WoWForeverScreen(
     }
 
     fun launchGame() {
-        if (isLaunching || files.isWrongGame) return
+        if (isLaunching || files.isWrongGame || WoWLauncherState.preLaunching) return
         if (!files.hasStorageAccess) {
             showStoragePermissionDialog = true
             return
@@ -231,11 +245,18 @@ fun WoWForeverScreen(
         launchJob = scope.launch {
             try {
                 val screenSize = fitScreenSizeToWindow(context, resolution.size, screenFit)
-                val containerId = withContext(Dispatchers.IO) {
-                    prepareLaunch(context, File(gamePath), gpu, screenSize) { msg ->
-                        scope.launch(Dispatchers.Main) { statusText = msg }
+                screenFitHint(context, screenSize, screenFit)?.let(SnackbarManager::show)
+                // Pausing cancels this coroutine, but blocking file work inside withContext runs to its end, so a
+                // second launch waits for it rather than racing it on the same container and files.
+                val containerId = prepareMutex.withLock {
+                    withContext(Dispatchers.IO) {
+                        prepareLaunch(context, File(gamePath), gpu, screenSize) { msg ->
+                            scope.launch(Dispatchers.Main) { statusText = msg }
+                        }
                     }
                 }
+                // Only now, and only if this launch wasn't cancelled meanwhile, is the password put on disk.
+                withContext(Dispatchers.IO) { prepareLogin(context, File(gamePath)) }
                 statusText = "Booting into World of Warcraft..."
                 onLaunch(containerId)
             } catch (e: CancellationException) {
@@ -257,9 +278,12 @@ fun WoWForeverScreen(
         // Storage access may have just been granted, which can reveal an install that was invisible before.
         if (!isUpdating && !isLaunching) gamePath = GamePath.load(context)
         checkFiles()
-        isLaunching = false
-        statusText = READY_STATUS
-        BattleNetSignIn.removeLoginFile(File(gamePath))
+        // A resume while the handed-off launch is still installing isn't a return from the game.
+        if (!WoWLauncherState.preLaunching) {
+            isLaunching = false
+            statusText = READY_STATUS
+            BattleNetSignIn.removeLoginFile(File(gamePath))
+        }
         if (versionStatus == null && !WoWLauncherState.shouldAutoLaunch) {
             checkVersionStatus()
         }
@@ -1366,12 +1390,29 @@ private data class GpuProfile(val driver: String, val tuDebug: String, val scree
  */
 private fun fitScreenSizeToWindow(context: Context, baseSize: String, fit: ScreenFit): String {
     fit.targetSize(context)?.let(::parseScreenSize)?.let { (width, height) -> return fitScreenSize(baseSize, width, height) }
-    val (windowWidth, windowHeight) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+    val (windowWidth, windowHeight) = currentWindowSize(context)
+    return fitScreenSize(baseSize, windowWidth, windowHeight)
+}
+
+private fun currentWindowSize(context: Context): Pair<Int, Int> =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
         context.getSystemService(WindowManager::class.java).currentWindowMetrics.bounds.let { it.width() to it.height() }
     } else {
         context.resources.displayMetrics.let { it.widthPixels to it.heightPixels }
     }
-    return fitScreenSize(baseSize, windowWidth, windowHeight)
+
+/** What to tell a player launching on a screen the game wasn't shaped for by [fit], so the black bars make sense. */
+private fun screenFitHint(context: Context, screenSize: String, fit: ScreenFit): String? {
+    if (fit == ScreenFit.CURRENT) return null
+    val (gameWidth, gameHeight) = parseScreenSize(screenSize) ?: return null
+    val (windowWidth, windowHeight) = currentWindowSize(context)
+    if (!isScreenShapeMismatch(gameWidth, gameHeight, windowWidth, windowHeight)) return null
+    return when (fit) {
+        ScreenFit.UNFOLDED -> "WoW is shaped for the unfolded screen: unfold the phone to fill it, or set Fit to This screen."
+        ScreenFit.FOLDED -> "WoW is shaped for the cover screen: fold the phone to fill it, or set Fit to This screen."
+        ScreenFit.TABLETOP -> "WoW is shaped for tabletop: half-fold the phone with the fold across the screen."
+        ScreenFit.CURRENT -> null
+    }
 }
 
 internal fun fitScreenSize(baseSize: String, windowWidth: Int, windowHeight: Int): String {
@@ -1416,7 +1457,14 @@ private fun prepareLaunch(context: Context, gameRoot: File, gpu: GpuProfile, scr
         container.saveData()
     }
     check(containerManager.hasContainer(CONTAINER_ID)) { "Container creation failed. Check system storage and logs." }
-    // Written last, so the password isn't on disk during the client download or container setup.
+    return CONTAINER_ID
+}
+
+/**
+ * The login for this launch: login.txt for the saved password login, or none for browser login. Run after
+ * [prepareLaunch], so the password isn't on disk during the client download or container setup.
+ */
+private fun prepareLogin(context: Context, gameRoot: File) {
     if (BattleNetBrowserLogin.enabled(context)) {
         // Even an empty login.txt can select the password path instead of the launcher session.
         BattleNetSignIn.removeLoginFile(gameRoot)
@@ -1426,7 +1474,6 @@ private fun prepareLaunch(context: Context, gameRoot: File, gpu: GpuProfile, scr
             BattleNetSignIn.startLoginWatcher(gameRoot)
         }
     }
-    return CONTAINER_ID
 }
 
 private fun containerConfig(gameRoot: File, gpu: GpuProfile, screenSize: String, identity: WowMachineIdentity): JSONObject {

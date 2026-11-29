@@ -102,7 +102,9 @@ public class FrameRating extends FrameLayout implements Runnable {
                 lastReadingTime = time;
             }
 
-            post(this);
+            // Only while shown: a view that was never attached keeps every posted runnable queued, and the game screen
+            // creates one just to read getCurrentFPS(), which would pile up two runnables a second all session.
+            if (isAttachedToWindow()) post(this);
             lastTime = time;
             frameCount = 0;
         }
@@ -115,7 +117,7 @@ public class FrameRating extends FrameLayout implements Runnable {
         frameCount = 0;
         lastFPS = 0;
         lastFrameTime = 0;
-        post(() -> textView.setText(String.format(Locale.ENGLISH, "%.1f", 0f)));
+        if (isAttachedToWindow()) post(() -> textView.setText(String.format(Locale.ENGLISH, "%.1f", 0f)));
     }
 
     /** Returns the most recent measured FPS value for the active session. */

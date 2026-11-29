@@ -49,6 +49,13 @@ class AppUpdaterTest {
     }
 
     @Test
+    fun isNewer_finalReleaseIsNewerThanItsReleaseCandidate() {
+        assertTrue(AppUpdater.isNewer("v2.1.2", "2.1.2-rc2"))
+        assertFalse(AppUpdater.isNewer("v2.1.2-rc3", "2.1.2-rc2"))
+        assertFalse(AppUpdater.isNewer("v2.1.1", "2.1.2-rc2"))
+    }
+
+    @Test
     fun parseRelease_validNewReleaseWithApk_parsesSuccessfully() {
         val json = """
             {

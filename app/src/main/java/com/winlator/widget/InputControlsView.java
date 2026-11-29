@@ -555,8 +555,12 @@ public class InputControlsView extends View {
     protected void onDetachedFromWindow() {
         cancelTouchRouting();
         gyroController.onDetachedFromWindow();
-        if (mouseMoveTimer != null)
+        if (mouseMoveTimer != null) {
             mouseMoveTimer.cancel();
+            // A cancelled Timer can't be rescheduled: clear it, so a later reattach (e.g. the layout rebuilt after a
+            // fold or rotation) creates a new one and mouse-move bindings keep working.
+            mouseMoveTimer = null;
+        }
         super.onDetachedFromWindow();
     }
 

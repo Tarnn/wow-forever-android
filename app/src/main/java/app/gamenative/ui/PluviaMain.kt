@@ -90,6 +90,7 @@ import java.util.Locale
 import java.util.Date
 import java.util.EnumSet
 import kotlin.reflect.KFunction2
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.serialization.json.Json
@@ -323,6 +324,7 @@ fun PluviaMain(
                             viewModel.setLaunchedAppId(appId)
                             viewModel.setOffline(true)
                             preLaunchJob?.cancel()
+                            WoWLauncherState.preLaunching = true
                             preLaunchJob = preLaunchApp(
                                 context = context,
                                 appId = appId,
@@ -331,7 +333,7 @@ fun PluviaMain(
                                 setLoadingMessage = viewModel::setLoadingDialogMessage,
                                 setMessageDialogState = { msgDialogState = it },
                                 onSuccess = viewModel::launchApp,
-                            )
+                            ).also { job -> job.invokeOnCompletion { WoWLauncherState.preLaunching = false } }
                         },
                     )
                 }
@@ -429,106 +431,125 @@ fun preLaunchApp(
 ): Job {
     setLoadingDialogVisible(true)
 
-    return CoroutineScope(Dispatchers.IO).launch {
-        val containerManager = ContainerManager(context)
-        val container = ContainerUtils.getOrCreateContainer(context, appId)
-        container.clearSessionMetadata()
-
-        val legacyImageFsRoot = File(context.filesDir, "imagefs")
-        val migrationOk = ImageFSLegacyMigrator.migrateLegacyDirsIfNeeded(
-            context,
-            legacyImageFsRoot,
-            container.wineVersion,
-        )
-        if (!migrationOk) {
-            Timber.tag("preLaunchApp").e(
-                "Legacy ImageFS migration failed: ${legacyImageFsRoot.absolutePath}",
-            )
-            setLoadingDialogVisible(false)
-            setMessageDialogState(
-                MessageDialogState(
-                    visible = true,
-                    type = DialogType.SYNC_FAIL,
-                    title = context.getString(R.string.install_failed_title),
-                    message = context.getString(R.string.install_failed_message),
-                    dismissBtnText = context.getString(R.string.ok),
-                ),
-            )
-            return@launch
-        }
-
-        val effectiveExe = container.executablePath
-        if (effectiveExe.isBlank()) {
-            Timber.tag("preLaunchApp").w("Cannot launch $appId: no executable found")
-            setLoadingDialogVisible(false)
-            setMessageDialogState(
-                MessageDialogState(
-                    visible = true,
-                    type = DialogType.EXECUTABLE_NOT_FOUND,
-                    title = context.getString(R.string.game_executable_not_found_title),
-                    message = context.getString(R.string.game_executable_not_found),
-                    dismissBtnText = context.getString(R.string.ok),
-                ),
-            )
-            return@launch
-        }
-
-
-        try {
-            val imageFsArchive = "imagefs_bionic.txz"
-            if (!File(context.filesDir, imageFsArchive).exists() && context.assets.list("")?.contains(imageFsArchive) != true) {
-                setLoadingMessage("Downloading first-time files")
-                Net.fetchFileWithFallback(imageFsArchive, File(context.filesDir, imageFsArchive), setLoadingProgress)
-            }
-        } catch (e: Exception) {
-            Timber.tag("preLaunchApp").e(e, "File download failed")
-            setLoadingDialogVisible(false)
-            setMessageDialogState(
-                MessageDialogState(
-                    visible = true,
-                    type = DialogType.SYNC_FAIL,
-                    title = context.getString(R.string.download_failed_title),
-                    message = e.message ?: context.getString(R.string.download_failed_message),
-                    dismissBtnText = context.getString(R.string.ok),
-                ),
-            )
-            return@launch
-        }
-
-        val loadingMessage = if (container.containerVariant.equals(Container.GLIBC)) {
-            context.getString(R.string.main_installing_glibc)
-        } else {
-            context.getString(R.string.main_installing_bionic)
-        }
-        setLoadingMessage(loadingMessage)
-        val imageFsInstallSuccess =
-            ImageFsInstaller.installIfNeededFuture(context, context.assets, container) { progress ->
-                setLoadingProgress(progress / 100f)
-            }.get()
-
-        if (!imageFsInstallSuccess) {
-            Timber.tag("preLaunchApp").e("ImageFS installation failed")
-            setLoadingDialogVisible(false)
-            setMessageDialogState(
-                MessageDialogState(
-                    visible = true,
-                    type = DialogType.SYNC_FAIL,
-                    title = context.getString(R.string.install_failed_title),
-                    message = context.getString(R.string.install_failed_message),
-                    dismissBtnText = context.getString(R.string.ok),
-                ),
-            )
-            return@launch
-        }
-
-        setLoadingMessage(context.getString(R.string.main_loading))
-        setLoadingProgress(-1f)
-
-        // must activate container before downloading save files
-        containerManager.activateContainer(container)
-
+    // Every failure below shows its dialog and then resets the launcher and boot splash, which otherwise wait forever
+    // for a game that isn't coming, with login.txt (the password) still on disk.
+    fun failLaunch(state: MessageDialogState) {
         setLoadingDialogVisible(false)
-        if (!isActive) return@launch
-        onSuccess(context, appId)
+        setMessageDialogState(state)
+        CoroutineScope(Dispatchers.Main).launch { PluviaApp.events.emit(AndroidEvent.ForceCloseApp) }
+    }
+
+    return CoroutineScope(Dispatchers.IO).launch {
+        try {
+            val containerManager = ContainerManager(context)
+            val container = ContainerUtils.getOrCreateContainer(context, appId)
+            container.clearSessionMetadata()
+
+            val legacyImageFsRoot = File(context.filesDir, "imagefs")
+            val migrationOk = ImageFSLegacyMigrator.migrateLegacyDirsIfNeeded(
+                context,
+                legacyImageFsRoot,
+                container.wineVersion,
+            )
+            if (!migrationOk) {
+                Timber.tag("preLaunchApp").e(
+                    "Legacy ImageFS migration failed: ${legacyImageFsRoot.absolutePath}",
+                )
+                failLaunch(
+                    MessageDialogState(
+                        visible = true,
+                        type = DialogType.SYNC_FAIL,
+                        title = context.getString(R.string.install_failed_title),
+                        message = context.getString(R.string.install_failed_message),
+                        dismissBtnText = context.getString(R.string.ok),
+                    ),
+                )
+                return@launch
+            }
+
+            val effectiveExe = container.executablePath
+            if (effectiveExe.isBlank()) {
+                Timber.tag("preLaunchApp").w("Cannot launch $appId: no executable found")
+                failLaunch(
+                    MessageDialogState(
+                        visible = true,
+                        type = DialogType.EXECUTABLE_NOT_FOUND,
+                        title = context.getString(R.string.game_executable_not_found_title),
+                        message = context.getString(R.string.game_executable_not_found),
+                        dismissBtnText = context.getString(R.string.ok),
+                    ),
+                )
+                return@launch
+            }
+
+
+            try {
+                val imageFsArchive = "imagefs_bionic.txz"
+                if (!File(context.filesDir, imageFsArchive).exists() && context.assets.list("")?.contains(imageFsArchive) != true) {
+                    setLoadingMessage("Downloading first-time files")
+                    Net.fetchFileWithFallback(imageFsArchive, File(context.filesDir, imageFsArchive), setLoadingProgress)
+                }
+            } catch (e: Exception) {
+                Timber.tag("preLaunchApp").e(e, "File download failed")
+                failLaunch(
+                    MessageDialogState(
+                        visible = true,
+                        type = DialogType.SYNC_FAIL,
+                        title = context.getString(R.string.download_failed_title),
+                        message = e.message ?: context.getString(R.string.download_failed_message),
+                        dismissBtnText = context.getString(R.string.ok),
+                    ),
+                )
+                return@launch
+            }
+
+            val loadingMessage = if (container.containerVariant.equals(Container.GLIBC)) {
+                context.getString(R.string.main_installing_glibc)
+            } else {
+                context.getString(R.string.main_installing_bionic)
+            }
+            setLoadingMessage(loadingMessage)
+            val imageFsInstallSuccess =
+                ImageFsInstaller.installIfNeededFuture(context, context.assets, container) { progress ->
+                    setLoadingProgress(progress / 100f)
+                }.get()
+
+            if (!imageFsInstallSuccess) {
+                Timber.tag("preLaunchApp").e("ImageFS installation failed")
+                failLaunch(
+                    MessageDialogState(
+                        visible = true,
+                        type = DialogType.SYNC_FAIL,
+                        title = context.getString(R.string.install_failed_title),
+                        message = context.getString(R.string.install_failed_message),
+                        dismissBtnText = context.getString(R.string.ok),
+                    ),
+                )
+                return@launch
+            }
+
+            setLoadingMessage(context.getString(R.string.main_loading))
+            setLoadingProgress(-1f)
+
+            // must activate container before downloading save files
+            containerManager.activateContainer(container)
+
+            setLoadingDialogVisible(false)
+            if (!isActive) return@launch
+            onSuccess(context, appId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.tag("preLaunchApp").e(e, "Launch preparation failed")
+            failLaunch(
+                MessageDialogState(
+                    visible = true,
+                    type = DialogType.SYNC_FAIL,
+                    title = context.getString(R.string.install_failed_title),
+                    message = e.message ?: context.getString(R.string.install_failed_message),
+                    dismissBtnText = context.getString(R.string.ok),
+                ),
+            )
+        }
     }
 }

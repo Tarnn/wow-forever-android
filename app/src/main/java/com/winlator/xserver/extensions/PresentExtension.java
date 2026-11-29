@@ -73,7 +73,7 @@ public class PresentExtension implements Extension {
     private volatile boolean choreographerChecked = false;
     private final Object choreographerLock = new Object();
 
-    private Thread cpuPacerThread = null;
+    private volatile Thread cpuPacerThread = null;
     private final java.util.concurrent.PriorityBlockingQueue<PendingIdle> cpuQueue =
             new java.util.concurrent.PriorityBlockingQueue<>(11,
                     java.util.Comparator.comparingLong(p -> p.targetNs));
@@ -112,24 +112,25 @@ public class PresentExtension implements Extension {
 
     private void startCpuPacer() {
         if (cpuPacerThread != null) return;
+        // Sleeps until the earliest pending release is due, or until scheduleIdleNotify queues one and unparks it. It
+        // used to wake every 0.5-1 ms and spin through the last 2 ms before each frame, about an eighth of a core for
+        // the whole session even at a low frame cap. Firing FIRE_EARLY_NS ahead absorbs the wake-up latency.
         cpuPacerThread = new Thread(() -> {
             while (!Thread.interrupted()) {
                 PendingIdle p = cpuQueue.peek();
                 if (p == null) {
-                    java.util.concurrent.locks.LockSupport.parkNanos(500_000L);
+                    // The timeout is only a backstop: queuing a release unparks this thread.
+                    java.util.concurrent.locks.LockSupport.parkNanos(50_000_000L);
                     continue;
                 }
-                long now = System.nanoTime();
-                if (now >= p.targetNs) {
+                long diff = p.targetNs - System.nanoTime();
+                if (diff <= 0) {
                     if (cpuQueue.remove(p)) {
                         sendIdleNotify(p.window, p.pixmap, p.serial, p.idleFence);
                     }
                 } else {
-                    long diff = p.targetNs - now;
-                    if (diff > 2_000_000L)
-                        java.util.concurrent.locks.LockSupport.parkNanos(1_000_000L);
-                    else
-                        Thread.yield();
+                    // An earlier release queued meanwhile unparks this thread, which then re-checks the head.
+                    java.util.concurrent.locks.LockSupport.parkNanos(diff);
                 }
             }
         }, "PresentPacer-CPU");
@@ -211,6 +212,8 @@ public class PresentExtension implements Extension {
                 }
             }
             cpuQueue.offer(new PendingIdle(window, pixmap, serial, idleFence, fireTime, 0));
+            Thread pacer = cpuPacerThread;
+            if (pacer != null) java.util.concurrent.locks.LockSupport.unpark(pacer);
         }
     }
 

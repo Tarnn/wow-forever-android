@@ -23,6 +23,26 @@ object Net {
             .build()
     }
 
+    /**
+     * For Blizzard CDN files, which include the 100 MB-plus client binaries: no limit on the whole call, which on a slow
+     * connection can take far longer than [http]'s 5 minutes, while a connection that stalls for a minute still fails.
+     */
+    val cdnHttp: OkHttpClient by lazy {
+        http.newBuilder()
+            .callTimeout(0, TimeUnit.MILLISECONDS)
+            .build()
+    }
+
+    /** For checks that decide whether to start the game (update checks): fail fast rather than hold up the boot. */
+    val quickHttp: OkHttpClient by lazy {
+        http.newBuilder()
+            .connectTimeout(5, TimeUnit.SECONDS)
+            .readTimeout(5, TimeUnit.SECONDS)
+            .callTimeout(8, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(false)
+            .build()
+    }
+
     private val downloadHttp: OkHttpClient by lazy {
         http.newBuilder()
             .readTimeout(5, TimeUnit.MINUTES)
@@ -31,10 +51,15 @@ object Net {
             .build()
     }
 
+    /**
+     * Downloads [url] to [dest] through a temporary file. With [expectedSha256], the temporary file is checked before
+     * it becomes [dest], so a killed or failed check never leaves an unverified file where callers reuse it.
+     */
     suspend fun fetchFile(
         url: String,
         dest: File,
         onProgress: (Float) -> Unit,
+        expectedSha256: String? = null,
     ) = withContext(Dispatchers.IO) {
         val tmp = File(dest.absolutePath + ".part")
         try {
@@ -58,6 +83,12 @@ object Net {
                 if (total > 0 && tmp.length() != total) {
                     tmp.delete()
                     error("incomplete download")
+                }
+                if (expectedSha256 != null && sha256(tmp) != expectedSha256) {
+                    tmp.delete()
+                    throw IntegrityException(
+                        "${dest.name} from the download server doesn't match this build's pinned SHA-256, so it wasn't installed",
+                    )
                 }
                 if (!tmp.renameTo(dest)) {
                     tmp.copyTo(dest, overwrite = true)
@@ -99,17 +130,9 @@ object Net {
     )
 
     private suspend fun fetchVerified(url: String, fileName: String, dest: File, onProgress: (Float) -> Unit) {
-        fetchFile(url, dest, onProgress)
         val expected = PINNED_SHA256[fileName]
-        if (expected == null) {
-            Timber.w("No pinned SHA-256 for $fileName; installing it unverified")
-            return
-        }
-        val actual = sha256(dest)
-        if (actual != expected) {
-            dest.delete()
-            throw IntegrityException("$fileName from the download server doesn't match this build's pinned SHA-256, so it wasn't installed")
-        }
+        if (expected == null) Timber.w("No pinned SHA-256 for $fileName; installing it unverified")
+        fetchFile(url, dest, onProgress, expected)
     }
 
     suspend fun fetchFileWithFallback(

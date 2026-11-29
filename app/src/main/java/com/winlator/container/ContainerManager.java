@@ -118,6 +118,12 @@ public class ContainerManager {
             data.put("id", containerId);
 
             File containerDir = new File(homeDir, ImageFs.USER+"-"+containerId);
+            // A folder without a loaded container is left by a creation that was interrupted (app killed) before its
+            // config was saved. Without this, mkdirs() fails on it and every later attempt does too.
+            if (containerDir.exists() && getContainerById(containerId) == null) {
+                Log.w("ContainerManager", "Removing the unfinished container folder " + containerDir.getName());
+                FileUtils.delete(containerDir);
+            }
             if (!containerDir.mkdirs()) return null;
 
             Container container = new Container(containerId);
