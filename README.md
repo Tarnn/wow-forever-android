@@ -28,7 +28,7 @@ The game itself is Blizzard's own **Windows ARM64** client, running natively on 
 **Heat, battery and smoothness**
 - **Heat guard:** steps the frame rate down 60 → 45 → 30 as the phone heats up, before Samsung's throttling turns it into stutter, and back up as it cools.
 - **In the background:** the game drops to 10 FPS while you're in another app (to read an authenticator code, say) and stays connected.
-- **Game Booster and game modes:** One UI recognises the app as a game, which unlocks the Game Booster panel. Android's battery game mode caps the game at 30 FPS.
+- **Game Booster and game modes:** One UI can recognise the app as a game, which unlocks the Game Booster panel. Tap **Enable Game Booster** on the launcher once, or update the app in-app. Android's battery game mode caps the game at 30 FPS.
 - **Display and Wi-Fi:** low frame caps let the 120 Hz screen drop its refresh rate, and Wi-Fi is kept out of power-save while you play, for fewer lag spikes.
 - **Battery saver and Sharp UI:** Battery saver is a one-tap low-power preset, and Sharp UI renders text and the UI at a higher resolution than the 3D world.
 
@@ -222,6 +222,7 @@ Lay the phone flat and the game fills the screen again.
 - **Storage:** shows how big the game data has grown and how much space is left, and warns below 5 GB free.
   - It can clear `_forever_/Cache`, `Errors` and `Logs`, which WoW refills by itself.
   - It sets the screenshot quality (Default 3, High 8 or Max 10). Screenshots are saved in `_forever_/Screenshots`.
+- **Enable Game Booster** (Samsung, sideloaded APK only): reinstalls the app through itself once, so One UI shows the Game Booster panel in-game. See [Heat, battery and smoothness](#heat-battery-and-smoothness).
 
 ---
 
@@ -235,7 +236,10 @@ The Fold is thin, and WoW keeps its GPU busy. The app works with the phone's hea
   - It lifts the cap step by step as the phone cools, with a short notice each time.
   - It never raises a lower cap you set yourself.
 - **In the background:** while you're in another app or the screen is off, the game runs at 10 FPS and stays connected to the server.
-- **Game Booster:** One UI recognises the app as a game, so the Game Booster panel works in-game.
+- **Game Booster:** once One UI recognises the app as a game, the Game Booster panel works in-game.
+  - One UI only takes that from the app that installed WoW Forever. A sideloaded APK was installed by Android's package installer, so the launcher shows **Enable Game Booster**.
+  - That button reinstalls the same version through the app itself, after you confirm. Your game files, settings and saved login stay. The app closes when it's done; open it again.
+  - An in-app update does the same, and the button disappears once it's no longer needed.
   - On chargers that support it, Game Booster's **Pause USB Power Delivery** powers the phone straight from the charger during long sessions, which keeps the battery cool.
   - Android's **battery game mode** caps the game at 30 FPS.
 - **Refresh rate:** with a heat, battery or background cap, the 120 Hz screen is allowed to drop to a matching refresh rate.
@@ -270,6 +274,7 @@ The launcher checks Blizzard's patch service on startup, so you don't need a com
 | Keyboard doesn't appear | Force-stop Gboard (Settings → Apps → Gboard → Force stop) and open **Keyboard** again. |
 | Returns to the launcher after "Launching Game…" | Look in `_forever_/Errors/` on the phone. |
 | Running low on space | **Storage** shows what's using it and can clear WoW's caches and logs. |
+| No Game Booster panel in-game | Tap **Enable Game Booster** on the launcher, or update the app in-app. |
 
 ---
 

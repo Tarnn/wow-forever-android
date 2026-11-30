@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.os.Build
 import app.gamenative.GameCategory
+import app.gamenative.ui.util.SnackbarManager
 import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicBoolean
@@ -40,8 +41,17 @@ internal object SelfInstaller {
     /**
      * Copies [apk] into a session on a background thread, since an update is ~150 MB and the caller is the UI, and
      * commits it only if the bytes written hash to [expectedSha256]. [onResult] runs on that thread.
+     *
+     * With [fallBackToSystemInstaller] false, a session that fails after commit isn't handed to Android's package
+     * installer: reinstalling the installed APK only helps Game Booster if this app is the installer.
      */
-    fun installAsync(context: Context, apk: File, expectedSha256: String, onResult: (Result) -> Unit) {
+    fun installAsync(
+        context: Context,
+        apk: File,
+        expectedSha256: String,
+        fallBackToSystemInstaller: Boolean = true,
+        onResult: (Result) -> Unit,
+    ) {
         if (!writing.compareAndSet(false, true)) {
             Timber.i("An update is already being handed to the installer")
             return
@@ -49,7 +59,7 @@ internal object SelfInstaller {
         val appContext = context.applicationContext
         thread(name = "SelfInstaller") {
             val result = try {
-                install(appContext, apk, expectedSha256)
+                install(appContext, apk, expectedSha256, fallBackToSystemInstaller)
             } finally {
                 writing.set(false)
             }
@@ -57,7 +67,7 @@ internal object SelfInstaller {
         }
     }
 
-    private fun install(context: Context, apk: File, expectedSha256: String): Result {
+    private fun install(context: Context, apk: File, expectedSha256: String, fallBack: Boolean): Result {
         val installer = context.packageManager.packageInstaller
         val sessionId = try {
             val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
@@ -77,7 +87,7 @@ internal object SelfInstaller {
                     session.abandon()
                     return Result.REFUSED
                 }
-                session.commit(statusReceiver(context, sessionId, apk).intentSender)
+                session.commit(statusReceiver(context, sessionId, apk.takeIf { fallBack }).intentSender)
             }
             return Result.COMMITTED
         } catch (e: Exception) {
@@ -105,10 +115,11 @@ internal object SelfInstaller {
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
-    private fun statusReceiver(context: Context, sessionId: Int, apk: File): PendingIntent {
+    /** [fallBackApk] is the file to hand to the system installer if the session fails, or null for none. */
+    private fun statusReceiver(context: Context, sessionId: Int, fallBackApk: File?): PendingIntent {
         val intent = Intent(context, InstallResultReceiver::class.java)
             .setPackage(context.packageName)
-            .putExtra(EXTRA_APK_PATH, apk.path)
+        if (fallBackApk != null) intent.putExtra(EXTRA_APK_PATH, fallBackApk.path)
         // Mutable, since the installer adds the status and the confirmation intent to it; explicit, as Android 14+
         // requires of a mutable PendingIntent.
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or
@@ -157,7 +168,12 @@ class InstallResultReceiver : BroadcastReceiver() {
     }
 
     private fun fallBack(context: Context, intent: Intent) {
-        val path = SelfInstaller.apkPath(intent) ?: return
+        val path = SelfInstaller.apkPath(intent)
+        if (path == null) {
+            // A Game Booster reinstall: the system installer wouldn't make this app the installer, so it's no help.
+            SnackbarManager.show("Android didn't reinstall the app, so Game Booster still can't see it.")
+            return
+        }
         AppUpdater.installWithSystemInstaller(context, File(path))
     }
 }

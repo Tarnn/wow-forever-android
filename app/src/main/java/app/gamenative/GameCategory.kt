@@ -23,7 +23,8 @@ object GameCategory {
         }.onFailure { Timber.w(it, "Couldn't mark the app as a game") }
     }
 
-    private fun isOwnInstaller(context: Context): Boolean = runCatching {
+    /** True once this app installed itself, so Android lets it set the category override. */
+    internal fun isOwnInstaller(context: Context): Boolean = runCatching {
         val pm = context.packageManager
         val installer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             pm.getInstallSourceInfo(context.packageName).installingPackageName

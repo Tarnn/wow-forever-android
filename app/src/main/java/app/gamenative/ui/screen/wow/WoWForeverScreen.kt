@@ -911,6 +911,7 @@ fun WoWForeverScreen(
                             )
                             LinkButton("Storage", Icons.Default.Storage) { showStorage = true }
                         }
+                        GameBoosterButton(enabled = !isLaunching && !isUpdating)
                         LinkButton(
                             text = "Password login",
                             icon = Icons.Default.Key,
@@ -1602,7 +1603,7 @@ private fun PrimaryButton(text: String, icon: ImageVector, enabled: Boolean, onC
 }
 
 @Composable
-private fun LinkButton(text: String, icon: ImageVector, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun LinkButton(text: String, icon: ImageVector, enabled: Boolean = true, onClick: () -> Unit) {
     TextButton(onClick = onClick, enabled = enabled) {
         Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp), tint = WowMuted)
         Spacer(modifier = Modifier.width(6.dp))
