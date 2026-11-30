@@ -82,6 +82,7 @@ class GameConfigTest {
     @Test
     fun upToDateConfig_isLeftAsItIs() {
         val config = "SET gxWindowedResolution \"1920x1080\"\nSET gxApi \"D3D11\"\nSET portal \"US\"\n" +
+            "SET InputDeviceInterfaceStyle \"0\"\n" +
             "SET gxFullscreenResolution \"1920x1080\"\nSET uiScale \"0.9\"\nSET useUiScale \"1\"\nSET farclip \"800\"\n"
         val root = install("us", config)
         ensureGameConfig(root, "1920x1080", null, LauncherCvars(uiScale = "0.9", written = mapOf("uiScale" to "0.9")))
@@ -104,20 +105,31 @@ class GameConfigTest {
     }
 
     @Test
-    fun theControllerInterfaceAnEarlierVersionWroteIsRemoved() {
+    fun theControllerInterfaceAnEarlierVersionWroteIsReplaced() {
         val root = install("us", "SET InputDeviceInterfaceStyle \"1\"\nSET gxApi \"D3D11\"\n")
         ensureGameConfig(root, "1920x1080", null)
-        // No line at all: WoW's own default is its keyboard-and-mouse interface.
-        assertTrue(configWtf(root).readLines().none { it.contains("InputDeviceInterfaceStyle") })
+        assertEquals(
+            listOf("SET InputDeviceInterfaceStyle \"0\""),
+            configWtf(root).readLines().filter { it.contains("InputDeviceInterfaceStyle") },
+        )
     }
 
     @Test
-    fun aNewConfigKeepsGamepadInputForTheSticksAndWowsOwnInterface() {
+    fun theInterfaceIsWrittenEvenAfterWowDroppedItAsItsDefault() {
+        // WoW leaves a setting out of Config.wtf while it's at WoW's own default. Written all the same, so the
+        // interface doesn't follow a patch that changes that default.
+        val root = install("us", "SET gxApi \"D3D11\"\n")
+        ensureGameConfig(root, "1920x1080", null)
+        assertTrue("SET InputDeviceInterfaceStyle \"0\"" in configWtf(root).readLines())
+    }
+
+    @Test
+    fun aNewConfigKeepsGamepadInputForTheSticks() {
         val root = install("us")
         ensureGameConfig(root, "1920x1080", null)
         val lines = configWtf(root).readLines()
         assertTrue("SET GamePadEnable \"1\"" in lines)
-        assertTrue(lines.none { it.contains("InputDeviceInterfaceStyle") })
+        assertTrue("SET InputDeviceInterfaceStyle \"0\"" in lines)
     }
 
     @Test

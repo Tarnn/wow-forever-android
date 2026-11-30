@@ -1950,6 +1950,8 @@ private val CONFIG_DEFAULTS = linkedMapOf(
     "groundEffectDensity" to "\"16\"",
     // The on-screen sticks are a gamepad to WoW, so its gamepad input stays on.
     "GamePadEnable" to "\"1\"",
+    // WoW's keyboard-and-mouse interface, with the usual action bars.
+    "InputDeviceInterfaceStyle" to "\"0\"",
     // Answers the first-run Screen Narrator prompt, which otherwise blocks login.txt auto-login.
     "showScreenNarrationDialog" to "\"0\"",
     "accessibilityScreenNarrationEnabled" to "\"0\"",
@@ -1978,8 +1980,9 @@ internal fun ensureGameConfig(
     // because it sees a low-end Intel GPU via Wine, and saves that size on exit as if the player chose it.
     // The portal is the region picked in the launcher, or kept as is (filled from the install's region when
     // missing); without the Battle.net app to supply it, WoW otherwise stops at a region picker before login.
-    // And the interface: this fork is played on WoW's keyboard-and-mouse interface, which is WoW's own default, so
-    // the line that picks another is removed. Earlier versions wrote the controller interface there on first boot.
+    // And the interface: this fork is played on WoW's keyboard-and-mouse interface. That's WoW's own default today,
+    // and WoW drops the line from Config.wtf while it is, but it's written on every launch all the same, so a patch
+    // that changes the default doesn't change the interface. Earlier versions wrote the controller one on first boot.
     val configWtf = File(root, CONFIG_WTF)
     val betaConfigWtf = File(root, "$LEGACY_FLAVOR_DIR/WTF/Config.wtf")
     // After a Reset UI (which leaves WTFOld) the player wants fresh defaults, not the beta's settings back.
@@ -1996,13 +1999,15 @@ internal fun ensureGameConfig(
         configWtf.writeText(CONFIG_DEFAULTS.entries.joinToString("\n") { "SET ${it.key} ${it.value}" } + "\n")
     }
 
-    val forced = mapOf("gxApi" to CONFIG_DEFAULTS.getValue("gxApi"), "portal" to "\"${region?.name ?: portalOf(root)}\"") +
-        RESOLUTION_KEYS.associateWith { "\"$screenSize\"" }
+    val forced = mapOf(
+        "gxApi" to CONFIG_DEFAULTS.getValue("gxApi"),
+        "portal" to "\"${region?.name ?: portalOf(root)}\"",
+        INTERFACE_STYLE to CONFIG_DEFAULTS.getValue(INTERFACE_STYLE),
+    ) + RESOLUTION_KEYS.associateWith { "\"$screenSize\"" }
     val original = configWtf.readLines()
     val plan = planLauncherCvars(readCvars(original), launcher)
     // Each key's line, or null to remove the key.
     val changes: Map<String, String?> = forced.mapValues { (key, value) -> "SET $key $value" } +
-        (INTERFACE_STYLE to null) +
         plan.edits.mapValues { (key, value) -> value?.let { "SET $key \"$it\"" } }
     val linesByKey = original.groupBy { cvarName(it)?.lowercase() }
     // Left as is when it's already right, so a launch doesn't rewrite the file the game saves.
@@ -2016,7 +2021,7 @@ internal fun ensureGameConfig(
 
 private val RESOLUTION_KEYS = listOf("gxFullscreenResolution", "gxWindowedResolution")
 
-// Which interface WoW draws: left out or "0" for the keyboard-and-mouse one, "1" for the controller one.
+// Which interface WoW draws: "0" for the keyboard-and-mouse one, "1" for the controller one.
 private const val INTERFACE_STYLE = "InputDeviceInterfaceStyle"
 
 private const val CONFIG_WTF = "$FLAVOR_DIR/WTF/Config.wtf"
