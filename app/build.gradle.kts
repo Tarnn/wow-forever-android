@@ -119,7 +119,13 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName(if (keystoreProperties != null) "release" else "debug")
+            // -PunsignedRelease builds app-modern-release-unsigned.apk, to be signed elsewhere with apksigner: the
+            // release key then never has to be on the machine that builds (tools/release_local.sh --unsigned).
+            signingConfig = when {
+                keystoreProperties != null -> signingConfigs.getByName("release")
+                providers.gradleProperty("unsignedRelease").isPresent -> null
+                else -> signingConfigs.getByName("debug")
+            }
         }
     }
 
