@@ -146,6 +146,14 @@ internal object SettingsBackup {
     }
 
     /** Copies [input] to [output], up to [limit] bytes, and returns how many it copied. */
+    /**
+     * Copies a picked backup into [dest] before it's opened as a zip, refusing one too large to be a settings backup:
+     * the file picker also offers any other file, and a huge one would fill the app's storage before the zip is read.
+     */
+    fun copyBackup(input: InputStream, dest: File) {
+        dest.outputStream().use { output -> copyAtMost(input, output, MAX_RESTORE_BYTES) }
+    }
+
     private fun copyAtMost(input: InputStream, output: OutputStream, limit: Long): Long {
         val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
         var copied = 0L
@@ -153,7 +161,7 @@ internal object SettingsBackup {
             val read = input.read(buffer)
             if (read < 0) return copied
             copied += read
-            if (copied > limit) throw IOException("This zip is too large to be a settings backup.")
+            if (copied > limit) throw IOException("This file is too large to be a settings backup.")
             output.write(buffer, 0, read)
         }
     }

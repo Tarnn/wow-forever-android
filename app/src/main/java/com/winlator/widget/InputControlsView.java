@@ -1663,7 +1663,18 @@ public class InputControlsView extends View {
      */
     private void handleGamepadChord(BindingCombo chord, boolean isActionDown, float offset, Object source) {
         if (isActionDown) {
-            if (activeGamepadChords.containsKey(chord)) return;
+            GamepadChord previous = activeGamepadChords.get(chord);
+            if (previous != null) {
+                // Still held: nothing new to press.
+                if (!previous.released) return;
+                // Pressed again before the last tap's buttons went down: that tap becomes this press.
+                if (!previous.buttonsDown) {
+                    previous.released = false;
+                    return;
+                }
+                // Pressed again while the last tap's modifiers are still waiting to go up: start a new press
+                // below. Replacing the state makes that pending modifier release do nothing, so they stay down.
+            }
             final GamepadChord state = new GamepadChord();
             activeGamepadChords.put(chord, state);
             for (Binding binding : chord.getBindings()) {

@@ -21,9 +21,8 @@ import app.gamenative.events.AndroidEvent
 import app.gamenative.ui.screen.wow.HeatGuard
 import app.gamenative.ui.util.SnackbarManager
 import app.gamenative.utils.Foldable
-import app.gamenative.utils.HOT_FPS_CAP
-import app.gamenative.utils.WARM_FPS_CAP
 import app.gamenative.utils.effectiveFrameCap
+import app.gamenative.utils.heatCapNotice
 import app.gamenative.utils.isScreenShapeMismatch
 import app.gamenative.utils.landscapeSize
 import app.gamenative.utils.nextHeatCap
@@ -64,17 +63,12 @@ internal fun GameSessionTuning(
     val heat = remember { HeatReadings() }
 
     fun updateHeatCap() {
-        val cap = nextHeatCap(caps.heatCap, heat.status, heat.headroom)
-        if (cap == caps.heatCap) return
+        val previous = caps.heatCap
+        val cap = nextHeatCap(previous, heat.status, heat.headroom)
+        if (cap == previous) return
         caps.heatCap = cap
         onCapsChanged()
-        SnackbarManager.show(
-            when (cap) {
-                HOT_FPS_CAP -> "Your phone is hot, so WoW is capped at $HOT_FPS_CAP FPS until it cools down."
-                WARM_FPS_CAP -> "Your phone is warming up, so WoW is capped at $WARM_FPS_CAP FPS."
-                else -> "Your phone has cooled down: frame cap lifted."
-            },
-        )
+        SnackbarManager.show(heatCapNotice(previous, cap))
     }
 
     // Visibility and the battery game mode, both re-read whenever the game comes into view.
@@ -138,6 +132,8 @@ internal fun GameSessionTuning(
     // wide black bars. Offer once to restart the game shaped for the new screen.
     val configuration = LocalConfiguration.current
     val fold = remember { FoldHintState() }
+    // The notice outlives this screen in the app-wide snackbar host; its button must do nothing once the game is gone.
+    DisposableEffect(Unit) { onDispose { fold.sessionEnded = true } }
     LaunchedEffect(configuration.screenWidthDp, configuration.screenHeightDp) {
         if (fold.shown || !Foldable.isFoldable(context)) return@LaunchedEffect
         val bounds = WindowMetricsCalculator.getOrCreate().computeCurrentWindowMetrics(context).bounds
@@ -154,7 +150,7 @@ internal fun GameSessionTuning(
             SnackbarManager.show(
                 "WoW keeps the screen shape it started with. Restart it to fill this screen (you'll log back in).",
                 actionLabel = "Restart to fit",
-                onAction = onRestartToFit,
+                onAction = { if (!fold.sessionEnded) onRestartToFit() },
             )
         }
     }
@@ -168,6 +164,8 @@ private class HeatReadings {
 private class FoldHintState {
     var startWindowSize: String? = null
     var shown = false
+
+    @Volatile var sessionEnded = false
 }
 
 private const val HEADROOM_FORECAST_SECONDS = 10

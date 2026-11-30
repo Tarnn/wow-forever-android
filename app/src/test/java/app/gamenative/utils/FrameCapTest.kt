@@ -77,6 +77,16 @@ class FrameCapTest {
     }
 
     @Test
+    fun heatNoticeTellsWarmingFromCooling() {
+        assertEquals(true, heatCapNotice(0, WARM_FPS_CAP).contains("warming up"))
+        assertEquals(true, heatCapNotice(HOT_FPS_CAP, WARM_FPS_CAP).contains("cooling down"))
+        assertEquals(true, heatCapNotice(WARM_FPS_CAP, HOT_FPS_CAP).contains("is hot"))
+        assertEquals(true, heatCapNotice(0, HOT_FPS_CAP).contains("is hot"))
+        assertEquals(true, heatCapNotice(WARM_FPS_CAP, 0).contains("cap lifted"))
+        assertEquals(true, heatCapNotice(HOT_FPS_CAP, 0).contains("cap lifted"))
+    }
+
+    @Test
     fun displayRateOnlyForLowCaps() {
         assertEquals(0f, displayRateForCap(0))
         assertEquals(0f, displayRateForCap(60))

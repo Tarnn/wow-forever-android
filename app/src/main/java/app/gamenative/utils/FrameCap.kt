@@ -80,3 +80,12 @@ private fun headroomLevel(headroom: Float, warm: Float, hot: Float) = when {
  * is paced by the CPU clock, which on a 60 Hz panel could drift against vsync and judder.
  */
 internal fun displayRateForCap(cap: Int): Float = if (cap in 1..WARM_FPS_CAP) cap.toFloat() else 0f
+
+/** What to tell the player when the heat guard's cap goes from [previous] to [cap] (0 for none). */
+internal fun heatCapNotice(previous: Int, cap: Int): String = when {
+    cap == 0 -> "Your phone has cooled down: frame cap lifted."
+    cap == HOT_FPS_CAP -> "Your phone is hot, so WoW is capped at $HOT_FPS_CAP FPS until it cools down."
+    // Stepping back up from the 30 FPS cap is the phone cooling, not warming.
+    previous == HOT_FPS_CAP -> "Your phone is cooling down: the frame cap is now $WARM_FPS_CAP FPS."
+    else -> "Your phone is warming up, so WoW is capped at $WARM_FPS_CAP FPS."
+}

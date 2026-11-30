@@ -33,6 +33,9 @@ internal object SelfInstaller {
 
         /** The file's bytes no longer match the SHA-256 it was verified with. It mustn't be installed at all. */
         REFUSED,
+
+        /** Another install is still being handed to Android; this one wasn't started. */
+        BUSY,
     }
 
     private const val EXTRA_APK_PATH = "app.wowforever.extra.UPDATE_APK_PATH"
@@ -40,7 +43,8 @@ internal object SelfInstaller {
 
     /**
      * Copies [apk] into a session on a background thread, since an update is ~150 MB and the caller is the UI, and
-     * commits it only if the bytes written hash to [expectedSha256]. [onResult] runs on that thread.
+     * commits it only if the bytes written hash to [expectedSha256]. [onResult] runs on that thread, or on the
+     * caller's for [Result.BUSY].
      *
      * With [fallBackToSystemInstaller] false, a session that fails after commit isn't handed to Android's package
      * installer: reinstalling the installed APK only helps Game Booster if this app is the installer.
@@ -54,6 +58,7 @@ internal object SelfInstaller {
     ) {
         if (!writing.compareAndSet(false, true)) {
             Timber.i("An update is already being handed to the installer")
+            onResult(Result.BUSY)
             return
         }
         val appContext = context.applicationContext

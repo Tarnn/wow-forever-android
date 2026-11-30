@@ -112,6 +112,8 @@ internal fun GameBoosterButton(enabled: Boolean) {
                                             SnackbarManager.show("Android didn't start the reinstall. Updating the app in-app also enables Game Booster.")
                                         SelfInstaller.Result.REFUSED ->
                                             SnackbarManager.show("The installed app couldn't be read reliably, so it wasn't reinstalled.")
+                                        SelfInstaller.Result.BUSY ->
+                                            SnackbarManager.show("An app update is still being installed. Try again when it has finished.")
                                     }
                                 }
                             } catch (e: CancellationException) {

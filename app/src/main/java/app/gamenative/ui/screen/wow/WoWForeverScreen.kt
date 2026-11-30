@@ -143,6 +143,8 @@ fun WoWForeverScreen(
     var isLaunching by remember { mutableStateOf(false) }
     var launchJob by remember { mutableStateOf<Job?>(null) }
     var hasSavedLogin by remember { mutableStateOf(BattleNetSignIn.load(context) != null) }
+    // True from returning here for a Restart to fit until that launch starts: Play is held meanwhile.
+    var relaunching by remember { mutableStateOf(WoWLauncherState.relaunchForCurrentScreen) }
     var browserLogin by remember { mutableStateOf(BattleNetBrowserLogin.enabled(context)) }
     var region by remember(gamePath, files) { mutableStateOf(GameRegion.current(context, gamePath)) }
     var resolution by remember { mutableStateOf(RenderResolution.current(context, gpu.screenSize)) }
@@ -260,7 +262,8 @@ fun WoWForeverScreen(
         statusText = READY_STATUS
     }
 
-    fun launchGame() {
+    /** [fitOverride] shapes this one launch whatever the saved Fit says; null uses the saved Fit. */
+    fun startLaunch(fitOverride: ScreenFit?) {
         if (isLaunching || files.isWrongGame || WoWLauncherState.preLaunching) return
         if (!files.hasStorageAccess) {
             showStoragePermissionDialog = true
@@ -272,9 +275,7 @@ fun WoWForeverScreen(
 
         launchJob = scope.launch {
             try {
-                // A Restart to fit shapes this one launch for the current screen, whatever Fit says.
-                val fit = if (WoWLauncherState.relaunchForCurrentScreen) ScreenFit.CURRENT else screenFit
-                WoWLauncherState.relaunchForCurrentScreen = false
+                val fit = fitOverride ?: screenFit
                 val sharp = if (sharpUi) sharpUiBudget(resolution, gpu.sharpUiLimit) else null
                 val screenSize = fitScreenSizeToWindow(context, (sharp?.window ?: resolution).size, fit)
                 screenFitHint(context, screenSize, fit)?.let(SnackbarManager::show)
@@ -305,6 +306,8 @@ fun WoWForeverScreen(
             }
         }
     }
+
+    fun launchGame() = startLaunch(null)
 
     LifecycleResumeEffect(gamePath) {
         // Storage access may have just been granted, which can reveal an install that was invisible before.
@@ -368,7 +371,7 @@ fun WoWForeverScreen(
                 val installed = withContext(Dispatchers.IO) {
                     val zip = File(context.cacheDir, "addon-import.zip")
                     try {
-                        context.contentResolver.openInputStream(uri)?.use { input -> zip.outputStream().use { input.copyTo(it) } }
+                        context.contentResolver.openInputStream(uri)?.use { input -> SettingsBackup.copyBackup(input, zip) }
                             ?: throw IOException("Couldn't open the selected file")
                         AddonImporter.install(zip, File(gamePath, "$FLAVOR_DIR/Interface/AddOns"))
                     } finally {
@@ -422,7 +425,7 @@ fun WoWForeverScreen(
                 val count = withContext(Dispatchers.IO) {
                     val zip = File(context.cacheDir, "settings-restore.zip")
                     try {
-                        context.contentResolver.openInputStream(uri)?.use { input -> zip.outputStream().use { input.copyTo(it) } }
+                        context.contentResolver.openInputStream(uri)?.use { input -> SettingsBackup.copyBackup(input, zip) }
                             ?: throw IOException("Couldn't open the selected file")
                         SettingsBackup.restore(zip, File(gamePath, FLAVOR_DIR))
                     } finally {
@@ -530,7 +533,21 @@ fun WoWForeverScreen(
             showStoragePermissionDialog = true
         }
         Timber.i("WoWForeverScreen LaunchedEffect: gamePath=$gamePath, ready=$ready, hasSavedLogin=$hasSavedLogin, shouldAutoLaunch=${WoWLauncherState.shouldAutoLaunch}")
+        // Taken here on every path, so a restart that can't happen doesn't reshape some later launch.
+        val restartToFit = WoWLauncherState.relaunchForCurrentScreen
+        WoWLauncherState.relaunchForCurrentScreen = false
+        relaunching = restartToFit && ready
         when {
+            // Restart to fit. The game was running a moment ago, so this doesn't wait on the checks that guard a
+            // cold auto-launch (a saved password, no app update, an up-to-date game): any of them would leave the
+            // player on the launcher instead of back in the game. They run when the player next returns here.
+            restartToFit && ready -> {
+                // Give the old game's processes a moment to finish exiting first.
+                delay(RELAUNCH_SETTLE_MS)
+                relaunching = false
+                WoWLauncherState.shouldAutoLaunch = false
+                startLaunch(ScreenFit.CURRENT)
+            }
             !ready || !hasSavedLogin -> {
                 WoWLauncherState.shouldAutoLaunch = false
                 PluviaApp.events.emit(AndroidEvent.ClearBootingSplash)
@@ -545,8 +562,6 @@ fun WoWForeverScreen(
                 checkAppUpdate()
             }
             else -> {
-                // After Restart to fit, give the old game's processes a moment to finish exiting first.
-                if (WoWLauncherState.relaunchForCurrentScreen) delay(RELAUNCH_SETTLE_MS)
                 val updateJob = async { fetchAppUpdate() }
                 fetchVersionStatus()
                 val update = updateJob.await()
@@ -807,13 +822,14 @@ fun WoWForeverScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                if (isLaunching || isUpdating || (isCheckingVersion && WoWLauncherState.shouldAutoLaunch)) {
+                if (isLaunching || isUpdating || relaunching || (isCheckingVersion && WoWLauncherState.shouldAutoLaunch)) {
                     CircularProgressIndicator(color = WowGold, modifier = Modifier.size(36.dp))
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
                         text = when {
                             isUpdating -> updateStatusText
                             isLaunching -> statusText
+                            relaunching -> "Restarting to fit this screen..."
                             else -> "Checking for game updates..."
                         },
                         fontSize = 13.sp,

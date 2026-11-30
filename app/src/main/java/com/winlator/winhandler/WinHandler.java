@@ -185,6 +185,11 @@ public class WinHandler {
 
     private void refreshControllerMappings(boolean clearDisconnectedSlots) {
         Log.d(TAG, "Refreshing controller assignments from settings...");
+        // A refresh can run while buttons are held (two can follow one slot change), so a controller that stays
+        // connected keeps its object and with it the buttons and sticks it is holding.
+        ExternalController[] previous = new ExternalController[extraControllers.length + 1];
+        previous[0] = currentController;
+        System.arraycopy(extraControllers, 0, previous, 1, extraControllers.length);
         currentController = null;
         for (int i = 0; i < extraControllers.length; i++) {
             extraControllers[i] = null;
@@ -192,7 +197,7 @@ public class WinHandler {
         controllerManager.scanForDevices();
         InputDevice p1Device = controllerManager.getAssignedDeviceForSlot(0);
         if (p1Device != null) {
-            currentController = ExternalController.getController(p1Device.getId());
+            currentController = controllerFor(p1Device.getId(), previous);
             if (currentController != null) {
                 currentController.setContext(activity);
                 Log.i(TAG, "Initialized Player 1 with: " + describeDevice(p1Device));
@@ -206,7 +211,7 @@ public class WinHandler {
             // Player 2 is slot 1, which corresponds to extraControllers[0]
             InputDevice extraDevice = controllerManager.getAssignedDeviceForSlot(i + 1);
             if (extraDevice != null) {
-                extraControllers[i] = ExternalController.getController(extraDevice.getId());
+                extraControllers[i] = controllerFor(extraDevice.getId(), previous);
                 if (extraControllers[i] != null) {
                     extraControllers[i].setContext(activity);
                 }
@@ -221,6 +226,14 @@ public class WinHandler {
             clearDisconnectedGamepadSlots();
             sendGamepadState();
         }
+    }
+
+    /** The controller among [previous] that already is device [deviceId], or else a new one for it. */
+    private static ExternalController controllerFor(int deviceId, ExternalController[] previous) {
+        for (ExternalController controller : previous) {
+            if (controller != null && controller.getDeviceId() == deviceId) return controller;
+        }
+        return ExternalController.getController(deviceId);
     }
 
     public void reassertPrimaryController() {

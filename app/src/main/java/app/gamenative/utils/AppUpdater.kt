@@ -9,6 +9,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import app.gamenative.BuildConfig
+import app.gamenative.ui.util.SnackbarManager
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
@@ -218,7 +219,12 @@ object AppUpdater {
         }
         val appContext = context.applicationContext
         SelfInstaller.installAsync(appContext, apkFile, sha256) { result ->
-            if (result == SelfInstaller.Result.FAILED) installWithSystemInstaller(appContext, apkFile)
+            when (result) {
+                SelfInstaller.Result.FAILED -> installWithSystemInstaller(appContext, apkFile)
+                SelfInstaller.Result.REFUSED ->
+                    SnackbarManager.show("The update file changed after it was checked, so it wasn't installed. Download it again.")
+                SelfInstaller.Result.COMMITTED, SelfInstaller.Result.BUSY -> Unit
+            }
         }
     }
 

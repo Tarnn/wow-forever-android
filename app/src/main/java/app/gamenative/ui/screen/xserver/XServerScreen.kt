@@ -826,12 +826,14 @@ fun XServerScreen(
 
     // The automatic caps changed. With frame generation (LSFG) on, the layer does the pacing and the engines get no
     // cap, so the layer is given the cap live too, without changing the player's saved setting. A low cap also lets a
-    // 120 Hz panel drop its refresh rate.
+    // 120 Hz panel drop its refresh rate; not with LSFG, which presents a multiple of the cap, so a display at the
+    // cap's rate would throw the generated frames away.
     fun applyAutomaticFrameCap() {
         val limit = effectiveFpsLimit()
+        val frameGeneration = isLsfgAvailable && lsfgMultiplier >= 2
         applyFpsLimiterToEngines(limit)
-        if (isLsfgAvailable && lsfgMultiplier >= 2) LsfgQuickMenuHelper.applyLiveFpsCap(container, limit)
-        requestDisplayRate(xServerView as? View, limit)
+        if (frameGeneration) LsfgQuickMenuHelper.applyLiveFpsCap(container, limit)
+        requestDisplayRate(xServerView as? View, if (frameGeneration) 0 else limit)
     }
 
     fun restorePerformanceHudPosition() {
