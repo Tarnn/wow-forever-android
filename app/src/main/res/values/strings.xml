@@ -47,6 +47,7 @@
     <string name="restart_to_fit">Restart to fit screen</string>
     <string name="exit">Exit Game</string>
     <string name="keyboard">Keyboard</string>
+    <string name="pc_interface_map">Map</string>
     <string name="resume_game">Resume Game</string>
     <string name="extra">Extra</string>
     <string name="clear_search">Clear Search</string>

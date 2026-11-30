@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.gamenative.BuildConfig
 import app.gamenative.PluviaApp
+import app.gamenative.data.TouchGestureConfig
 import app.gamenative.events.AndroidEvent
 import app.gamenative.ui.screen.wow.WowClientDownloader.BUILD_INFO
 import app.gamenative.ui.screen.wow.WowClientDownloader.EXE_NAME
@@ -1400,12 +1401,14 @@ object HeatGuard {
 
 /**
  * Sharper text and UI for a little more GPU time: the game window is sized from the next larger resolution budget
- * while the 3D world renders at the chosen one and FSR 1 upscales it (see [sharpUiBudget]). Off by default.
+ * while the 3D world renders at the chosen one and FSR 1 upscales it (see [sharpUiBudget]). On by default: the larger
+ * window is also what gives WoW's action bars, bags and chat room at the UI scale the launcher sets on a Fold's inner
+ * screen (see [defaultUiScale]).
  */
 object SharpUi {
     private const val KEY_SHARP_UI = "sharp_ui"
 
-    fun enabled(context: Context): Boolean = prefs(context).getBoolean(KEY_SHARP_UI, false)
+    fun enabled(context: Context): Boolean = prefs(context).getBoolean(KEY_SHARP_UI, true)
 
     fun save(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_SHARP_UI, enabled).apply()
@@ -1439,6 +1442,37 @@ enum class ScreenshotQuality(val value: Int, val label: String) {
                 ?.let(::readCvars)?.get(SCREENSHOT_QUALITY)
             if (value == null) DEFAULT else value.toIntOrNull()?.let { number -> entries.firstOrNull { it.value == number } }
         }
+    }
+}
+
+/**
+ * How this fork is played: WoW's own keyboard-and-mouse interface, by touch. The launcher keeps WoW on that interface
+ * (see [ensureGameConfig]), the on-screen controls are two sticks and a short row of buttons (see InputControlsView),
+ * and the rest of the screen is the mouse.
+ */
+object TouchControls {
+    private const val KEY_TOUCH_SETUP = "pc_interface_touch_setup_version"
+
+    // Raised when setUp changes what it sets, so installs that already ran an older one get the new setup once.
+    private const val TOUCH_SETUP = 2
+
+    /**
+     * Once per install: touches go to Touchscreen Mode, so a tap clicks where it lands (an action button, a mob), and
+     * a long press right-clicks there, which is how WoW loots and skins. The right-click is a click of its own as soon
+     * as the press is long enough, not the button held until the finger lifts. Not on every launch, so the quick
+     * menu's own Touchscreen Mode and gesture settings stay the player's.
+     */
+    fun setUp(context: Context, container: Container) {
+        val prefs = prefs(context)
+        if (prefs.getInt(KEY_TOUCH_SETUP, 0) >= TOUCH_SETUP) return
+        container.setTouchscreenMode(true)
+        container.gestureConfig = TouchGestureConfig.fromJson(container.gestureConfig).copy(
+            longPressEnabled = true,
+            longPressAction = TouchGestureConfig.ACTION_RIGHT_CLICK,
+            longPressMouseBehavior = TouchGestureConfig.MOUSE_BEHAVIOR_CLICK,
+        ).toJson()
+        container.saveData()
+        prefs.edit().putInt(KEY_TOUCH_SETUP, TOUCH_SETUP).apply()
     }
 }
 
@@ -1839,6 +1873,7 @@ private fun prepareLaunch(
         container.saveData()
     }
     check(containerManager.hasContainer(CONTAINER_ID)) { "Container creation failed. Check system storage and logs." }
+    containerManager.getContainerById(CONTAINER_ID)?.let { TouchControls.setUp(context, it) }
     return CONTAINER_ID
 }
 
@@ -1913,8 +1948,8 @@ private val CONFIG_DEFAULTS = linkedMapOf(
     "entityShadowFadeScale" to "\"0\"",
     "refraction" to "\"0\"",
     "groundEffectDensity" to "\"16\"",
+    // The on-screen sticks are a gamepad to WoW, so its gamepad input stays on.
     "GamePadEnable" to "\"1\"",
-    "InputDeviceInterfaceStyle" to "\"1\"",
     // Answers the first-run Screen Narrator prompt, which otherwise blocks login.txt auto-login.
     "showScreenNarrationDialog" to "\"0\"",
     "accessibilityScreenNarrationEnabled" to "\"0\"",
@@ -1943,6 +1978,8 @@ internal fun ensureGameConfig(
     // because it sees a low-end Intel GPU via Wine, and saves that size on exit as if the player chose it.
     // The portal is the region picked in the launcher, or kept as is (filled from the install's region when
     // missing); without the Battle.net app to supply it, WoW otherwise stops at a region picker before login.
+    // And the interface: this fork is played on WoW's keyboard-and-mouse interface, which is WoW's own default, so
+    // the line that picks another is removed. Earlier versions wrote the controller interface there on first boot.
     val configWtf = File(root, CONFIG_WTF)
     val betaConfigWtf = File(root, "$LEGACY_FLAVOR_DIR/WTF/Config.wtf")
     // After a Reset UI (which leaves WTFOld) the player wants fresh defaults, not the beta's settings back.
@@ -1965,6 +2002,7 @@ internal fun ensureGameConfig(
     val plan = planLauncherCvars(readCvars(original), launcher)
     // Each key's line, or null to remove the key.
     val changes: Map<String, String?> = forced.mapValues { (key, value) -> "SET $key $value" } +
+        (INTERFACE_STYLE to null) +
         plan.edits.mapValues { (key, value) -> value?.let { "SET $key \"$it\"" } }
     val linesByKey = original.groupBy { cvarName(it)?.lowercase() }
     // Left as is when it's already right, so a launch doesn't rewrite the file the game saves.
@@ -1977,6 +2015,9 @@ internal fun ensureGameConfig(
 }
 
 private val RESOLUTION_KEYS = listOf("gxFullscreenResolution", "gxWindowedResolution")
+
+// Which interface WoW draws: left out or "0" for the keyboard-and-mouse one, "1" for the controller one.
+private const val INTERFACE_STYLE = "InputDeviceInterfaceStyle"
 
 private const val CONFIG_WTF = "$FLAVOR_DIR/WTF/Config.wtf"
 

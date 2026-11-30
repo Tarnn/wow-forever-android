@@ -11,7 +11,9 @@ class LauncherCvarsTest {
     @Test
     fun uiScale_followsTheScreenShape() {
         // A Fold 7's inner screen at 720p, a 16:9 handheld, tabletop, and a Fold's 21:9 cover screen.
-        assertEquals("0.8", defaultUiScale("1012x912"))
+        assertEquals("0.64", defaultUiScale("1012x912"))
+        // The same screen in Sharp UI's larger window.
+        assertEquals("0.64", defaultUiScale("1264x1140"))
         // 16:9 and wider are left to WoW.
         assertNull(defaultUiScale("1920x1080"))
         assertNull(defaultUiScale("1968x1092"))

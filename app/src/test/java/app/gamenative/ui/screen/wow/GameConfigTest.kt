@@ -104,6 +104,23 @@ class GameConfigTest {
     }
 
     @Test
+    fun theControllerInterfaceAnEarlierVersionWroteIsRemoved() {
+        val root = install("us", "SET InputDeviceInterfaceStyle \"1\"\nSET gxApi \"D3D11\"\n")
+        ensureGameConfig(root, "1920x1080", null)
+        // No line at all: WoW's own default is its keyboard-and-mouse interface.
+        assertTrue(configWtf(root).readLines().none { it.contains("InputDeviceInterfaceStyle") })
+    }
+
+    @Test
+    fun aNewConfigKeepsGamepadInputForTheSticksAndWowsOwnInterface() {
+        val root = install("us")
+        ensureGameConfig(root, "1920x1080", null)
+        val lines = configWtf(root).readLines()
+        assertTrue("SET GamePadEnable \"1\"" in lines)
+        assertTrue(lines.none { it.contains("InputDeviceInterfaceStyle") })
+    }
+
+    @Test
     fun resolution_alwaysMatchesContainer() {
         val root = install("us", "SET gxFullscreenResolution \"1280x720\"\nSET gxWindowedResolution \"953x720\"\n")
         ensureGameConfig(root, "1920x1080", null)

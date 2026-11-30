@@ -138,6 +138,31 @@ public class InputControlsView extends View {
     private boolean containerShooterMode = false;
     private boolean containerShooterModeRuntime = false; // runtime toggle state
 
+    // This fork is played on WoW's keyboard-and-mouse interface by touch. Of a controls profile only the sticks are
+    // shown and take touches, a short row of buttons of its own sits at the top, and shooter mode stays off, so there's
+    // no Enable Mouse / Enable Sticks button and every touch outside a stick or button is the mouse.
+
+    // With the PC interface, a quick tap on a stick is a key of its own, since the buttons that would do it are hidden:
+    // Space (WoW's jump) on the right stick, and backslash on the left one, which has to be bound to Toggle Autorun
+    // in WoW's key bindings (WoW's own default for that is Num Lock).
+    private static final long STICK_TAP_MAX_MS = 250;
+    private static final long STICK_TAP_KEY_HOLD_MS = 80;
+    private final SparseArray<StickTap> stickTaps = new SparseArray<>();
+
+    /** A touch that went down on a stick and is still a tap: where and when it started. */
+    private static final class StickTap {
+        final ControlElement stick;
+        final float x, y;
+        final long time;
+
+        StickTap(ControlElement stick, float x, float y, long time) {
+            this.stick = stick;
+            this.x = x;
+            this.y = y;
+            this.time = time;
+        }
+    }
+
     private final GyroController gyroController;
     private volatile boolean gyroEnabled;
     private volatile int gyroMode = GyroSettings.MODE_DISABLED;
@@ -278,6 +303,7 @@ public class InputControlsView extends View {
                 for (ControlElement element : profile.getElements()) {
                     // Hide STICK elements replaced by container shooter mode
                     if (isStickHiddenByShooterMode(element)) continue;
+                    if (isHiddenBySticksOnly(element)) continue;
                     element.draw(canvas);
                 }
             }
@@ -297,6 +323,11 @@ public class InputControlsView extends View {
         // Draw container shooter mode toggle button
         if (containerShooterMode && isRuntimeToggleVisible() && !editMode) {
             drawContainerShooterToggle(canvas);
+        }
+
+        // There's no shooter mode, so the fork's own buttons take the toggle's place.
+        if (!editMode) {
+            drawPcButtons(canvas);
         }
 
         super.onDraw(canvas);
@@ -525,6 +556,7 @@ public class InputControlsView extends View {
     private synchronized ControlElement intersectElement(float x, float y) {
         if (profile != null) {
             for (ControlElement element : profile.getElements()) {
+                if (isHiddenBySticksOnly(element)) continue;
                 if (element.containsPoint(x, y)) return element;
             }
         }
@@ -638,6 +670,8 @@ public class InputControlsView extends View {
     }
 
     public void setContainerShooterMode(boolean enabled) {
+        // Never on in this fork, whatever a container saved: the sticks are the profile's own, always on screen.
+        enabled = false;
         if (containerShooterMode != enabled || containerShooterModeRuntime != enabled) {
             cancelTouchRouting();
         }
@@ -709,6 +743,11 @@ public class InputControlsView extends View {
         radialMenuTouchActive = false;
         radialMenuTouchPointerId = MotionEvent.INVALID_POINTER_ID;
         if (radialMenuListener != null) radialMenuListener.onRadialMenuTouchEnd(finishedPointerId, commit);
+    }
+
+    /** Everything in a profile but its sticks is hidden in play. The editor still shows every element. */
+    private boolean isHiddenBySticksOnly(ControlElement element) {
+        return !editMode && element.getType() != ControlElement.Type.STICK;
     }
 
     /** Check if a STICK element should be hidden because container shooter mode replaces it. */
@@ -1091,6 +1130,68 @@ public class InputControlsView extends View {
         canvas.drawText(label, rect.centerX(), textY, paint);
     }
 
+    /** Presses the key a tap on this stick stands for, held long enough for WoW to register it. */
+    private void pressStickTapKey(ControlElement stick) {
+        Binding first = stick.getBindingAt(0);
+        final Binding key;
+        if (first == Binding.GAMEPAD_RIGHT_THUMB_UP) key = Binding.KEY_SPACE;
+        else if (first == Binding.GAMEPAD_LEFT_THUMB_UP) key = Binding.KEY_BACKSLASH;
+        else return;
+        handleInputEvent(key, true);
+        postDelayed(() -> handleInputEvent(key, false), STICK_TAP_KEY_HOLD_MS);
+    }
+
+    /**
+     * The PC interface's own buttons, in a row at the top centre: the Android keyboard, which would otherwise take a
+     * trip through the quick menu every time, and the keys worth a tap of their own (M is WoW's world map).
+     */
+    private static final Binding[] PC_BUTTONS = {Binding.SHOW_KEYBOARD, Binding.KEY_M};
+    private static final int[] PC_BUTTON_LABELS = {app.gamenative.R.string.keyboard, app.gamenative.R.string.pc_interface_map};
+
+    private android.graphics.RectF getPcButtonRect(int index) {
+        float width = snappingSize * 9;
+        float gap = snappingSize;
+        float left = getWidth() / 2f - (PC_BUTTONS.length * width + (PC_BUTTONS.length - 1) * gap) / 2f + index * (width + gap);
+        return new android.graphics.RectF(left, snappingSize * 0.5f, left + width, snappingSize * 4.5f);
+    }
+
+    /** The PC interface button at this point, as an index into PC_BUTTONS, or -1. */
+    private int pcButtonAt(float x, float y) {
+        for (int i = 0; i < PC_BUTTONS.length; i++) {
+            if (getPcButtonRect(i).contains(x, y)) return i;
+        }
+        return -1;
+    }
+
+    private void pressPcButton(int index) {
+        final Binding binding = PC_BUTTONS[index];
+        handleInputEvent(binding, true);
+        postDelayed(() -> handleInputEvent(binding, false), STICK_TAP_KEY_HOLD_MS);
+    }
+
+    private void drawPcButtons(Canvas canvas) {
+        float radius = snappingSize * 0.5f;
+        int primaryColor = getPrimaryColor();
+        for (int i = 0; i < PC_BUTTONS.length; i++) {
+            android.graphics.RectF rect = getPcButtonRect(i);
+
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(ColorUtils.setAlphaComponent(0xFF616161, (int)(overlayOpacity * 200)));
+            canvas.drawRoundRect(rect, radius, radius, paint);
+
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(snappingSize * 0.125f);
+            paint.setColor(primaryColor);
+            canvas.drawRoundRect(rect, radius, radius, paint);
+
+            paint.setStyle(Paint.Style.FILL);
+            paint.setTextSize(snappingSize * 1.8f);
+            paint.setTextAlign(Paint.Align.CENTER);
+            float textY = rect.centerY() - (paint.descent() + paint.ascent()) * 0.5f;
+            canvas.drawText(getContext().getString(PC_BUTTON_LABELS[i]), rect.centerX(), textY, paint);
+        }
+    }
+
     private void handleShooterJoystickMove(float x, float y) {
         float joystickSizeMultiplier = getResolvedMovementJoystickSize();
         String movementType = getResolvedShooterMovementType();
@@ -1459,13 +1560,25 @@ public class InputControlsView extends View {
                         break;
                     }
 
+                    // The PC interface's own buttons. The touch stops here, so it doesn't also click the game.
+                    int pcButton = pcButtonAt(x, y);
+                    if (pcButton >= 0) {
+                        performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+                        pressPcButton(pcButton);
+                        break;
+                    }
+
                     touchpadView.setPointerButtonLeftEnabled(true);
                     touchpadView.setPointerButtonRightEnabled(true);
                     boolean lookThroughCandidate = false;
                     for (ControlElement element : profile.getElements()) {
+                        if (isHiddenBySticksOnly(element)) continue;
                         if (element.handleTouchDown(pointerId, x, y)) {
                             performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
                             handled = true;
+                            if (element.getType() == ControlElement.Type.STICK) {
+                                stickTaps.put(pointerId, new StickTap(element, x, y, event.getEventTime()));
+                            }
                             if (event.getToolType(actionIndex) == MotionEvent.TOOL_TYPE_FINGER
                                     && element.getType() == ControlElement.Type.BUTTON
                                     && !touchscreenMode
@@ -1505,6 +1618,12 @@ public class InputControlsView extends View {
                         float x = event.getX(i);
                         float y = event.getY(i);
 
+                        // A stick that's being steered isn't being tapped.
+                        StickTap stickTap = stickTaps.get(event.getPointerId(i));
+                        if (stickTap != null && Math.hypot(x - stickTap.x, y - stickTap.y) > lookThroughTouchSlop * 2f) {
+                            stickTaps.remove(event.getPointerId(i));
+                        }
+
                         // Shooter mode intercept per pointer
                         if (shooterModeActive || containerShooterModeRuntime) {
                             int pid = event.getPointerId(i);
@@ -1543,6 +1662,7 @@ public class InputControlsView extends View {
                 case MotionEvent.ACTION_POINTER_UP:
                 case MotionEvent.ACTION_CANCEL:
                     if (actionMasked == MotionEvent.ACTION_CANCEL) {
+                        stickTaps.clear();
                         cancelTouchRouting();
                         handled = true;
                         break;
@@ -1567,6 +1687,12 @@ public class InputControlsView extends View {
                         }
                     }
                     for (ControlElement element : profile.getElements()) if (element.handleTouchUp(pointerId)) handled = true;
+                    // After the stick itself is released: a nudge on the left stick would otherwise cancel the auto-run.
+                    StickTap stickTap = stickTaps.get(pointerId);
+                    if (stickTap != null) {
+                        stickTaps.remove(pointerId);
+                        if (event.getEventTime() - stickTap.time <= STICK_TAP_MAX_MS) pressStickTapKey(stickTap.stick);
+                    }
                     if (touchpadPointers.get(pointerId)) touchpadView.onTouchEvent(event);
                     lookThroughPointerState.release(pointerId);
                     touchpadPointers.delete(pointerId);

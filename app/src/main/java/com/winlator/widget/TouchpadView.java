@@ -1199,8 +1199,15 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
             float[] pt = XForm.transformPoint(xform, midX, midY);
             moveCursorTo((int) pt[0], (int) pt[1]);
             setRadialMenuGesturePoint(midX, midY);
-            injectClick(gestureConfig.getTwoFingerTapAction());
-            injectRelease(gestureConfig.getTwoFingerTapAction());
+            String twoFingerTapAction = gestureConfig.getTwoFingerTapAction();
+            if (isMouseClickAction(twoFingerTapAction)) {
+                // Held for CLICK_DELAYED_TIME like a one-finger tap: a game can miss a button that goes down and up
+                // in the same instant.
+                injectHoldAction(twoFingerTapAction, TouchGestureConfig.MOUSE_BEHAVIOR_CLICK);
+            } else {
+                injectClick(twoFingerTapAction);
+                injectRelease(twoFingerTapAction);
+            }
             notifyHighlight(midX, midY);
             notifyGesture("2F Tap");
             twoFingerTapFired = true;

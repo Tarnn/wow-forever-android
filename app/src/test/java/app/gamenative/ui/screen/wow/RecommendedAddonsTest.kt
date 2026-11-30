@@ -47,20 +47,20 @@ class RecommendedAddonsTest {
     }
 
     @Test
-    fun picksConsolePortsZipButNotItsReleaseJson() {
+    fun picksTheAddonsZipButNotAnotherReleaseAsset() {
         val parsed = RecommendedAddons.parseLatestRelease(
-            release(asset("release.json"), asset("ConsolePort-3.3.17.zip")),
-            RecommendedAddon.CONSOLEPORT.asset,
+            release(asset("release.json"), asset("RXPGuides-v4.11.40.zip")),
+            RecommendedAddon.RESTEDXP.asset,
         )
-        assertTrue(parsed?.downloadUrl?.endsWith("/ConsolePort-3.3.17.zip") == true)
-        assertNull(RecommendedAddons.parseLatestRelease(release(asset("ConsolePort-3.3.17.zip")), RecommendedAddon.QUESTIE.asset))
-        assertNull(RecommendedAddons.parseLatestRelease(release(asset("Questie-v1.zip")), RecommendedAddon.CONSOLEPORT.asset))
+        assertTrue(parsed?.downloadUrl?.endsWith("/RXPGuides-v4.11.40.zip") == true)
+        assertNull(RecommendedAddons.parseLatestRelease(release(asset("RXPGuides-v4.11.40.zip")), RecommendedAddon.QUESTIE.asset))
+        assertNull(RecommendedAddons.parseLatestRelease(release(asset("Questie-v1.zip")), RecommendedAddon.RESTEDXP.asset))
     }
 
     @Test
-    fun consolePortNeedsItsCoreModules() {
-        // Its release zip has one folder per module, so the main add-on alone isn't a full install.
-        assertTrue(RecommendedAddon.CONSOLEPORT.folders.containsAll(listOf("ConsolePort", "ConsolePort_Config")))
+    fun questieNeedsBothItsFolders() {
+        // Its release zip has the add-on and its database as two folders, so the main one alone isn't a full install.
+        assertTrue(RecommendedAddon.QUESTIE.folders.containsAll(listOf("Questie", "QuestieDB")))
         assertTrue(RecommendedAddon.entries.all { it.folders.isNotEmpty() })
     }
 

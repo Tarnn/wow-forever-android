@@ -418,14 +418,7 @@ fun QuickMenu(
                 accentColor = PluviaTheme.colors.accentPurple,
             )
         )
-        add(
-            QuickMenuItem(
-                id = QuickMenuAction.SHOOTER_MODE,
-                icon = Icons.Default.Gamepad,
-                labelResId = R.string.shooter_mode_toggle,
-                accentColor = PluviaTheme.colors.accentPurple,
-            )
-        )
+        // No Shooter Mode entry: this fork keeps it off (see InputControlsView.setContainerShooterMode).
         add(
             QuickMenuItem(
                 id = QuickMenuAction.RADIAL_MENU,

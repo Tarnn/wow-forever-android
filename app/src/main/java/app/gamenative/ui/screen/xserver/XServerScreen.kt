@@ -1364,12 +1364,7 @@ fun XServerScreen(
                     // Apply gesture config when enabling
                     PluviaApp.touchpadView?.setGestureConfig(currentGestureConfig)
 
-                    // Hide on-screen controls (mirrors startup priority logic)
-                    if (areControlsVisible) {
-                        hideInputControls()
-                        areControlsVisible = false
-                    }
-
+                    // The on-screen sticks stay: this fork is played by touch with them on screen.
                     applyMouseCursorVisibility()
                 } else {
                     applyMouseCursorVisibility()
@@ -2635,12 +2630,10 @@ fun XServerScreen(
                         val hasPhysicalController = controllerManager.getDetectedDevices().isNotEmpty()
 
                         // Determine if controls should be shown based on priority:
-                        // 1. If touchscreen mode is true → always hide
-                        // 2. Else if physical controller detected → hide
-                        // 3. Else if physical mouse/keyboard detected → hide
-                        // 4. Else → show
+                        // 1. If physical controller detected → hide
+                        // 2. Else if physical mouse/keyboard detected → hide
+                        // 3. Else → show, in Touchscreen Mode too: the fork is played by touch with the sticks on screen
                         val shouldShowControls = when {
-                            container.isTouchscreenMode -> false
                             hasPhysicalController -> false
                             hasPhysicalKeyboard || hasPhysicalMouse -> false
                             else -> true
