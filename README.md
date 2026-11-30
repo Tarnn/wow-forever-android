@@ -1,8 +1,11 @@
 # WoW Forever for Galaxy Z Fold
 
-Play **World of Warcraft: Forever** on a Samsung Galaxy Z Fold as a normal Android app. Tap the icon on the cover screen, unfold, and play on the big screen.
+Play **World of Warcraft: Forever** on a Samsung Galaxy Z Fold as a normal Android app. Tap the icon on the cover screen, unfold, and play on the big screen with the interface you know from a PC: your own action bars, bags and keybinds, worked by touch.
+
+![WoW Forever on a Galaxy Z Fold 7: the standard interface, two on-screen sticks, and the Keyboard and Map buttons](screenshots/gameplay.jpg)
 
 This fork is built for the Fold's two screens and thin body:
+- you play on WoW's standard interface by touch, with two sticks for moving and looking;
 - the game is shaped for the screen you play on;
 - it restarts to fit when you fold or unfold;
 - it can sit above the fold in tabletop mode;
@@ -22,7 +25,7 @@ The game itself is Blizzard's own **Windows ARM64** client, running natively on 
 - **Fit:** the game is shaped for the unfolded screen by default, even when you start it from the cover screen, so you can launch folded and unfold to play. You can also shape it for the cover screen, tabletop, or a 16:9 monitor.
 - **Restart to fit:** the game can't change shape while it runs. After you fold or unfold, one tap restarts it shaped for the screen you're on, and you log straight back in.
 - **Tabletop mode:** half-fold the phone like a small laptop and the game moves above the fold, leaving the bottom half to the on-screen controls.
-- **UI scale for the inner screen:** WoW's UI is cramped on the near-square inner screen, so it gets a smaller scale there. A scale you pick yourself always wins.
+- **Room for a PC layout on the inner screen:** WoW's UI is cramped on the near-square inner screen, so it gets a smaller scale there and a larger game window (Sharp UI), which keeps the bars, bags and chat of a layout made on a monitor from sitting on top of each other. A scale you pick yourself always wins.
 - **Launcher:** it keeps a readable width on the wide inner screen.
 
 **Heat, battery and smoothness**
@@ -30,16 +33,17 @@ The game itself is Blizzard's own **Windows ARM64** client, running natively on 
 - **In the background:** the game drops to 10 FPS while you're in another app (to read an authenticator code, say) and stays connected.
 - **Game Booster and game modes:** One UI can recognise the app as a game, which unlocks the Game Booster panel. Tap **Enable Game Booster** on the launcher once, or update the app in-app. Android's battery game mode caps the game at 30 FPS.
 - **Display and Wi-Fi:** low frame caps let the 120 Hz screen drop its refresh rate, and Wi-Fi is kept out of power-save while you play, for fewer lag spikes.
-- **Battery saver and Sharp UI:** Battery saver is a one-tap low-power preset, and Sharp UI renders text and the UI at a higher resolution than the 3D world.
+- **Battery saver and Sharp UI:** Battery saver is a one-tap low-power preset. Sharp UI, on by default, renders text and the UI at a higher resolution than the 3D world.
 
 **Controls**
-- **On-screen buttons:** quick taps register reliably.
+- **The standard interface, by touch:** WoW runs on its keyboard-and-mouse interface, so your action bars, micro menu and bags are the ones you know. A tap clicks where it lands, and a long press right-clicks there.
+- **Two sticks and nothing else in the way:** the left stick moves, the right stick looks. Tap the right stick to jump and the left stick to toggle auto-run.
+- **Keyboard and Map buttons:** always on screen, at the top.
 - **Bluetooth controllers:** they survive reconnects and respond with less latency.
-- **ConsolePort:** one-tap install of the controller UI add-on.
 - **Blizzard's input rules:** the inherited "Sequence" binding mode, which fires several keys from one press, is hidden.
 
 **Add-ons and upkeep**
-- **Recommended add-ons:** one-tap installs and updates of Questie, RestedXP Guides and ConsolePort, from their official releases with checksums verified.
+- **Recommended add-ons:** one-tap installs and updates of Questie and RestedXP Guides, from their official releases with checksums verified.
 - **Settings and storage:** back up and restore your WoW settings, use Blizzard's Reset UI, and see the game's storage use and clean it up.
 
 **Security**
@@ -53,7 +57,7 @@ The game itself is Blizzard's own **Windows ARM64** client, running natively on 
 
 | Phone | Status |
 | :--- | :--- |
-| **Galaxy Z Fold 7** (Snapdragon 8 Elite for Galaxy / Adreno 830) | The target device. It uses the Adreno 8xx profile: Turnip v32 and a 720p pixel budget. Not yet confirmed in-world on this fork. |
+| **Galaxy Z Fold 7** (Snapdragon 8 Elite for Galaxy / Adreno 830) | The target device, and the one this fork is played and tested on. It uses the Adreno 8xx profile: Turnip v32 and a 720p pixel budget. |
 | Galaxy Z Fold 8 | The original project checked that controls keep working when it's folded and unfolded mid-game. |
 | Galaxy Z Fold 6 (Snapdragon 8 Gen 3 for Galaxy / Adreno 750) | Expected to work, with the Adreno 750 profile (900p). |
 | Galaxy Z Fold 5 (Snapdragon 8 Gen 2 for Galaxy / Adreno 740) | Expected to work, with the Adreno 740 profile (1080p). Try 900p if it runs hot. |
@@ -133,6 +137,30 @@ After that the app boots straight into the game whenever you open it. To get bac
 
 ## Playing on a Fold
 
+### Playing by touch
+
+WoW runs on its standard keyboard-and-mouse interface, the same one as on a PC, and the screen is the mouse. Your action bars, bags, micro menu and key bindings are your own; the app doesn't change any of them.
+
+| On the screen | What WoW gets |
+| :--- | :--- |
+| **Tap** | A left click where you tap: press an action button, target a mob, pick a menu item. |
+| **Long press** (hold still for about a third of a second) | A right click there: loot, skin, talk to an NPC, attack. It lands while your finger is still down. |
+| **Tap with two fingers** | A right click midway between the two fingers. |
+| **Drag** | A left-button drag, which turns the camera around your character. |
+| **Pinch** | The mouse wheel, which zooms the camera. |
+| **Tap with three fingers** | Opens the Android keyboard. |
+
+On top of the game there are only these controls:
+
+- **Left stick:** moves your character. A quick tap on it toggles auto-run.
+  - The tap presses `\`. Bind **Toggle Autorun** to `\` in WoW's key bindings for it to work (WoW's own default for it is Num Lock).
+- **Right stick:** turns the camera. A quick tap on it jumps (it presses Space).
+- **Keyboard** and **Map** buttons, at the top: the Android keyboard for chat, and WoW's world map (it presses M).
+
+Everything else you touch goes to the game. The sticks are a gamepad as far as WoW is concerned, but the game stays on its standard interface: this fork doesn't use WoW's controller interface.
+
+Skinning takes two right clicks, as on a PC: one to loot the corpse, one to skin it.
+
 ### Screens and Fit
 
 The game's screen size is fixed once WoW starts. A game started on the 2520x1080 cover screen would keep that tall, narrow shape after unfolding and fill only a strip of the near-square 2184x1968 inner screen, and the other way round. **Fit**, on the setup screen, picks the shape:
@@ -172,11 +200,10 @@ Lay the phone flat and the game fills the screen again.
 
 ### Controls
 
-- **Touch:** the on-screen controls hold each button long enough for WoW to register quick taps. The sidebar's on-screen controls editor lays them out, and the bottom half of the screen is the natural place for them in tabletop mode.
-- **Bluetooth controllers:** they work in-game through WoW's own gamepad mode. They're picked up again after a reconnect, and their input reaches the game with less buffering.
-- **ConsolePort:** install it from **Recommended add-ons** for a UI built around the controller: a cursor for windows, radial menus and an on-screen keyboard.
-- **In-game menu:** press Back to open the sidebar: **Keyboard**, on-screen controls, the performance overlay, **Restart to fit** and **Exit**.
-- **Keyboard:** the sidebar's **Keyboard** opens the Android keyboard. Symbols like `@` work, and so does pasting.
+- **Touch:** see [Playing by touch](#playing-by-touch). The in-game menu's on-screen controls editor moves and resizes the sticks, and the bottom half of the screen is the natural place for them in tabletop mode.
+- **Bluetooth controllers:** they're picked up again after a reconnect, and their input reaches the game with less buffering. The on-screen sticks hide while one is connected. The game stays on its standard interface, so what a controller's buttons do is up to WoW's key bindings.
+- **In-game menu:** press Back (or the back gesture) to open the quick menu: the performance overlay, screen effects, **Restart to fit** and **Exit**. Its **Controller** tab has the keyboard, the on-screen controls editor and Touchscreen Mode.
+- **Keyboard:** the **Keyboard** button at the top of the screen opens the Android keyboard. Symbols like `@` work, and so does pasting.
 - **Binding modes:** the binding editor no longer offers the "Sequence" mode inherited from GameNative. It fired several keys from one press, which breaks Blizzard's one-press, one-action rule.
 
 ### Signing in
@@ -203,18 +230,17 @@ Lay the phone flat and the game fills the screen again.
 - **Resolution:** the pixel budget: 720p, 900p or 1080p. It's reshaped for **Fit**.
   - A Fold 7 defaults to 720p, which runs much smoother on the Adreno 8xx driver.
   - A Fold 6 defaults to 900p, and a Fold 5 to 1080p.
-- **UI scale:** on the near-square inner screen the launcher sets WoW's UI scale to 0.8, so the action bars, chat and quest tracker have room. On wider screens it leaves the scale to WoW. Once you pick your own scale in-game, the launcher leaves it alone.
+- **UI scale:** on the near-square inner screen the launcher sets WoW's UI scale to 0.64, the smallest WoW's own slider goes. Together with Sharp UI's larger window, that gives the interface about the width it has on a 16:9 monitor, so the action bars, micro menu, bags and chat of a layout made on a PC don't overlap. On wider screens it leaves the scale to WoW. Once you pick your own scale in-game, the launcher leaves it alone.
 - **More options:** these apply at the next launch.
   - **Heat guard** (on by default): see [Heat, battery and smoothness](#heat-battery-and-smoothness).
-  - **Sharp UI** (off by default): sizes the game window from the next larger resolution (720p to 900p, 900p to 1080p), for sharper text and UI. The 3D world still renders at your **Resolution**, and FSR upscales it. It costs a little more GPU time. On Adreno 8xx it never goes above 900p, since the bundled driver is known to crash at 1080p.
+  - **Sharp UI** (on by default): sizes the game window from the next larger resolution (720p to 900p, 900p to 1080p), for sharper text and UI and more room for the interface. The 3D world still renders at your **Resolution**, and FSR upscales it. It costs a little more GPU time. On Adreno 8xx it never goes above 900p, since the bundled driver is known to crash at 1080p. With it off, the inner screen's window may be too small for WoW to take the launcher's UI scale, and a PC layout's bars and bags can overlap.
   - **Battery saver** (off by default): caps the game at 30 FPS and mixes 32 sound channels at 48 kHz. Turning it off puts back WoW's defaults, unless you've changed those settings in-game since.
   - **Tabletop:** see [Tabletop mode](#tabletop-mode).
 - **Add-on:** install an add-on from a `.zip` you've downloaded. It goes into `_forever_/Interface/AddOns`, replacing any older copy. If the zip turns out to be bad, the copy you already have stays as it was.
-- **Recommended add-ons:** one-tap install and update of [Questie](https://github.com/Questie/Questie) (quests and objectives on the map), [RestedXP Guides](https://github.com/RestedXP/RXPGuides) (step-by-step leveling routes) and [ConsolePort](https://github.com/seblindfors/ConsolePort) (the UI played with a controller). All three officially support WoW Forever.
+- **Recommended add-ons:** one-tap install and update of [Questie](https://github.com/Questie/Questie) (quests and objectives on the map) and [RestedXP Guides](https://github.com/RestedXP/RXPGuides) (step-by-step leveling routes). Both officially support WoW Forever.
   - Each comes from its official GitHub release, and is installed only if it matches the SHA-256 GitHub publishes for it. The app doesn't include them.
   - Questie is large (about 90 MB to download) and rebuilds its quest database at login, so logins take longer.
   - RestedXP's free guides cover about levels 1–20. It sells further guides on its own site.
-  - ConsolePort (about 20 MB) changes the default UI a lot. Turn it off in the in-game add-on list to go back.
 - **WoW settings:** looks after `_forever_/WTF`, where WoW keeps Config.wtf, keybindings, macros and add-on settings.
   - **Back up settings** saves it as a `.zip` wherever you pick, such as a cloud drive, so it outlives a reinstall. Your password is never in it.
   - **Restore settings** puts a backup back, after asking. Your current settings stay until the restore has finished.
@@ -265,6 +291,9 @@ The launcher checks Blizzard's patch service on startup, so you don't need a com
 
 | Symptom | Fix |
 | :--- | :--- |
+| Tapping the left stick doesn't start auto-run | The tap presses `\`. Bind **Toggle Autorun** to `\` in WoW's key bindings. |
+| A long press doesn't loot or skin | Keep your finger still until the click lands, about a third of a second. Moving it turns the press into a camera drag. |
+| Action bars, bags or chat overlap on the inner screen | Keep **Sharp UI** on under **More options**, and let the launcher set the UI scale: reset WoW's own UI scale slider if you've moved it. |
 | Black bars after folding or unfolding | Tap **Restart to fit**, or set **Fit** to the screen you play on. |
 | The game doesn't continue on the cover screen | Allow WoW Forever under **Settings → Display → Continue apps on cover screen**. |
 | Tabletop mode doesn't kick in | Turn on auto-rotate. Turn the unfolded phone so the fold runs across the screen, and half-fold it. |
@@ -415,14 +444,16 @@ This project packages other people's work into a single-purpose app. None of it 
   - **Mesa Turnip (Adreno 740)**, built from Mesa [`fe067b17d9`](https://github.com/mirror/mesa/tree/fe067b17d9) with a patch limiting barycentric waits to the current block.
   - **Mesa Turnip (Adreno 8xx / Snapdragon 8 Elite)**, the driver the Fold 7 uses. Built by **[arusiasotto](https://github.com/arusiasotto/wow-forever-a840)** from **[whitebelyash/mesa-unified](https://github.com/whitebelyash/mesa-unified)** (`turnip/gen8` v32), with the barycentric scheduler fix and ICD exports.
 - **[Wine](https://www.winehq.org/)**, **[Proton](https://github.com/ValveSoftware/Proton)**, **[DXVK](https://github.com/doitsujin/dxvk)**, **[Mesa](https://mesa3d.org/)**, **[FEX-Emu](https://github.com/FEX-Emu/FEX)**, **[box64](https://github.com/ptitSeb/box64)** and **[PulseAudio](https://www.freedesktop.org/wiki/Software/PulseAudio/)**.
-- **Add-ons:** [Questie](https://github.com/Questie/Questie), [RestedXP Guides](https://github.com/RestedXP/RXPGuides) and [ConsolePort](https://github.com/seblindfors/ConsolePort), which the app installs from their own releases.
+- **Add-ons:** [Questie](https://github.com/Questie/Questie) and [RestedXP Guides](https://github.com/RestedXP/RXPGuides), which the app installs from their own releases.
 - **Blizzard Entertainment** for World of Warcraft and its Windows ARM64 client. The app icon and splash art come from Blizzard's official [WoW Forever page](https://worldofwarcraft.blizzard.com/en-us/forever). Blizzard owns them and the World of Warcraft marks.
 
 Full third-party license details are in [`THIRD_PARTY_NOTICES`](THIRD_PARTY_NOTICES).
 
 ### What this fork changes from the original launcher
 
-Everything in [What this fork does on a Fold](#what-this-fork-does-on-a-fold), plus fixes to the launch flow:
+Everything in [What this fork does on a Fold](#what-this-fork-does-on-a-fold). The biggest difference in play: the original runs WoW on its controller interface behind a full on-screen gamepad, and this fork runs it on the standard interface by touch, with two sticks.
+
+It also has fixes to the launch flow:
 - **First boot:** an app kill during first boot no longer blocks every later launch.
 - **Failed launches:** a failed launch resets the launcher instead of hanging, and removes the password file.
 - **Auto-login:** switching apps during first-time setup no longer breaks auto-login.
