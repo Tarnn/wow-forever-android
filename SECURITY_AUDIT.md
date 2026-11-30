@@ -85,7 +85,6 @@ No malicious package or library was found.
 5. **Minor:**
    - `Crypto.kt` uses AES-CBC without authentication. GCM would be better, but the key never leaves the Keystore.
    - The Battle.net email is stored unencrypted in app-private prefs.
-   - GitHub Actions in `release.yml` are pinned by tag, not commit SHA.
    - `WowMachineIdentity` presents a random Windows PC identity to Battle.net. It collects no real device IDs, but it is a grey area under Blizzard's terms.
 6. **Not this app's code, but worth knowing.** Using a third-party launcher for WoW is unofficial and not endorsed by Blizzard.
 
