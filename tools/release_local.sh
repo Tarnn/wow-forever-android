@@ -52,9 +52,17 @@ echo "== Building WoW Forever $version from $(git rev-parse --short HEAD)"
 [ -z "$(git status --porcelain)" ] || echo "warning: the working tree has uncommitted changes; a release should be built from a clean commit" >&2
 
 echo "== Bundled components"
-tools/fetch_components.sh
+components=app/src/main/assets/bundled_components
+components_cache="$REPO_DIR/build/components"
+proton=proton-11.0-90624-arm64ec.wcp
+# The trim below rewrites Proton in place, and fetch_components.sh checks the hash of the file as downloaded. So each
+# run starts again from the downloaded file, which is kept in a cache to save fetching 120 MB every time.
+mkdir -p "$components_cache"
+rm -f "$components/$proton"
+tools/fetch_components.sh "$components_cache"
+[ -s "$components_cache/$proton" ] || cp "$components/$proton" "$components_cache/$proton"
 # The ARM64 client never uses Proton's 32-bit Windows half, which is also what antivirus engines flag (#89).
-python3 tools/trim_proton_i386.py app/src/main/assets/bundled_components/proton-11.0-90624-arm64ec.wcp
+python3 tools/trim_proton_i386.py "$components/$proton"
 
 echo "== Browser-login helper"
 clang="${LLVM_MINGW_CLANG:-}"
