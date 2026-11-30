@@ -7,11 +7,19 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 import timber.log.Timber
 
+/** A snackbar message, with an optional action button. */
+data class SnackbarMessage(val text: String, val actionLabel: String? = null, val onAction: (() -> Unit)? = null)
+
 object SnackbarManager {
-    private val _messages = Channel<String>(capacity = Channel.BUFFERED)
+    private val _messages = Channel<SnackbarMessage>(capacity = Channel.BUFFERED)
     val messages = _messages.receiveAsFlow()
 
-    fun show(message: String) {
+    fun show(message: String) = show(SnackbarMessage(message))
+
+    /** Shows [message] with a button labelled [actionLabel] that runs [onAction]. */
+    fun show(message: String, actionLabel: String, onAction: () -> Unit) = show(SnackbarMessage(message, actionLabel, onAction))
+
+    private fun show(message: SnackbarMessage) {
         if (_messages.trySend(message).isFailure) {
             Timber.w("[Snackbar]: Dropping message because the buffer is full")
         }

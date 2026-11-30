@@ -45,6 +45,11 @@
         android:allowAudioPlaybackCapture="true"
         android:appCategory="game"
         tools:targetApi="29">
+        <!-- Android game modes: battery mode caps the game at 30 FPS (see res/xml/game_mode_config.xml). -->
+        <meta-data
+            android:name="android.game_mode_config"
+            android:resource="@xml/game_mode_config" />
+
         <!--
          android:windowSoftInputMode must always be in the activity block.
          IME padding with composables like 'Scaffold' will have terrible resizing consequences, if in the activity tag.
@@ -85,6 +90,20 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity-alias>
+
+        <!-- Status of an app update's install session (utils/SelfInstaller.kt). Only its own PendingIntent reaches it. -->
+        <receiver
+            android:name=".utils.InstallResultReceiver"
+            android:exported="false" />
+
+        <!-- Marks the app a game for Game Booster as soon as an update lands (GameCategory.kt). -->
+        <receiver
+            android:name=".utils.PackageReplacedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <!-- FileProvider for secure file sharing (for APK installation) -->
         <provider

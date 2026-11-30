@@ -3,6 +3,7 @@ package com.winlator.inputcontrols
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Test
 
 class BindingComboTest {
@@ -110,5 +111,27 @@ class BindingComboTest {
         val combo = BindingCombo.fromJsonValue(JSONObject().put("binding", "KEY_E"))
 
         assertEquals(BindingCombo.of(Binding.KEY_E), combo)
+    }
+
+    @Test
+    fun `a sequence is pressed as a plain binding of its first entry`() {
+        val sequence = BindingCombo.fromBindings(
+            listOf(Binding.KEY_E, Binding.MOUSE_LEFT_BUTTON),
+            BindingCombo.Mode.SEQUENCE,
+            220,
+        )
+
+        assertEquals(BindingCombo.of(Binding.KEY_E), sequence.withoutSequence())
+        // The same instance each time, so a press and its release match.
+        assertSame(sequence.withoutSequence(), sequence.withoutSequence())
+        // The saved sequence itself is unchanged.
+        assertEquals(BindingCombo.Mode.SEQUENCE, sequence.mode)
+    }
+
+    @Test
+    fun `a simultaneous combo is pressed as it is`() {
+        val combo = BindingCombo.fromBindings(listOf(Binding.KEY_CTRL_L, Binding.KEY_1))
+
+        assertSame(combo, combo.withoutSequence())
     }
 }

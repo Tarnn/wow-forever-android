@@ -9,9 +9,11 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import app.gamenative.BuildConfig
+import app.gamenative.ui.util.SnackbarManager
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
@@ -122,12 +124,18 @@ object AppUpdater {
         dest
     }
 
+    /** SHA-256 of each APK [download] verified in this process, by path. [install] installs only these. */
+    private val verifiedApks = ConcurrentHashMap<String, String>()
+
     private fun isTrusted(context: Context, release: Release, apk: File): Boolean {
+        verifiedApks.remove(apk.absolutePath)
         if (Net.sha256(apk) != release.sha256) {
             Timber.w("Update ${release.version} doesn't match its published SHA-256")
             return false
         }
-        return isSignedLikeInstalled(context, apk)
+        if (!isSignedLikeInstalled(context, apk)) return false
+        verifiedApks[apk.absolutePath] = release.sha256
+        return true
     }
 
     /**
@@ -191,10 +199,39 @@ object AppUpdater {
         }
     }
 
-    /** Installs an APK that [download] returned, which has already been verified. */
+    /**
+     * Installs an APK that [download] returned, which has already been verified; any other file is refused.
+     *
+     * It goes through a PackageInstaller session ([SelfInstaller]), which makes this app its own installer of record so
+     * it can mark itself a game for Samsung's Game Booster ([app.gamenative.GameCategory]). The session is committed only
+     * if the bytes copied into it still hash to the verified SHA-256. If the session can't be used, the same file goes to
+     * Android's package installer, as it did before.
+     */
     fun install(context: Context, apkFile: File) {
         if (!canInstall(context)) {
             openInstallPermissionSettings(context)
+            return
+        }
+        val sha256 = verifiedApks[apkFile.absolutePath]
+        if (sha256 == null) {
+            Timber.w("Not installing %s: it isn't an update this app downloaded and verified", apkFile)
+            return
+        }
+        val appContext = context.applicationContext
+        SelfInstaller.installAsync(appContext, apkFile, sha256) { result ->
+            when (result) {
+                SelfInstaller.Result.FAILED -> installWithSystemInstaller(appContext, apkFile)
+                SelfInstaller.Result.REFUSED ->
+                    SnackbarManager.show("The update file changed after it was checked, so it wasn't installed. Download it again.")
+                SelfInstaller.Result.COMMITTED, SelfInstaller.Result.BUSY -> Unit
+            }
+        }
+    }
+
+    /** Opens a verified APK in Android's package installer: the install path before session installs, now their fallback. */
+    internal fun installWithSystemInstaller(context: Context, apkFile: File) {
+        if (verifiedApks[apkFile.absolutePath] == null) {
+            Timber.w("Not installing %s: it isn't an update this app downloaded and verified", apkFile)
             return
         }
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apkFile)
@@ -203,6 +240,6 @@ object AppUpdater {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        context.startActivity(intent)
+        runCatching { context.startActivity(intent) }.onFailure { Timber.w(it, "Couldn't open the system installer") }
     }
 }

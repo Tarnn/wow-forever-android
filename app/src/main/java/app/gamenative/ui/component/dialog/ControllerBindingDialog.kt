@@ -50,16 +50,13 @@ fun ControllerBindingDialog(
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf<Int?>(0) } // 0 = Keyboard, 1 = Mouse, 2 = Gamepad, 3 = Extra, null = All
     var isSearchExpanded by remember { mutableStateOf(false) }
+    // Bindings are pressed together. The inherited Sequence mode (several keys, one after another, from one press)
+    // isn't offered: Blizzard's input policy allows one action per key press. A sequence saved before opens as its
+    // first binding, which is all it presses now (BindingCombo.withoutSequence).
     val selectedBindings = remember(currentBindingCombo, currentBinding) {
         mutableStateListOf<Binding>().apply {
-            addAll((currentBindingCombo ?: BindingCombo.of(currentBinding)).bindings)
+            addAll((currentBindingCombo ?: BindingCombo.of(currentBinding)).withoutSequence().bindings)
         }
-    }
-    var selectedMode by remember(currentBindingCombo, currentBinding) {
-        mutableStateOf((currentBindingCombo ?: BindingCombo.of(currentBinding)).mode)
-    }
-    var selectedSequenceDelayMs by remember(currentBindingCombo, currentBinding) {
-        mutableIntStateOf((currentBindingCombo ?: BindingCombo.of(currentBinding)).sequenceDelayMs)
     }
 
     fun submitSelection(combo: BindingCombo?) {
@@ -164,18 +161,9 @@ fun ControllerBindingDialog(
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
-                        val combo = BindingCombo.fromBindings(selectedBindings, selectedMode, selectedSequenceDelayMs)
-                        val comboLabel = if (combo.isSequence) {
-                            stringResource(
-                                app.gamenative.R.string.binding_sequence_current_format,
-                                combo.toString(),
-                                combo.sequenceDelayMs,
-                            )
-                        } else {
-                            combo.toString()
-                        }
+                        val combo = BindingCombo.fromBindings(selectedBindings)
                         Text(
-                            text = stringResource(app.gamenative.R.string.current_binding, comboLabel),
+                            text = stringResource(app.gamenative.R.string.current_binding, combo.toString()),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -184,7 +172,7 @@ fun ControllerBindingDialog(
                     Row {
                         IconButton(
                             onClick = {
-                                val combo = BindingCombo.fromBindings(selectedBindings, selectedMode, selectedSequenceDelayMs)
+                                val combo = BindingCombo.fromBindings(selectedBindings)
                                 submitSelection(if (combo.isEmpty) null else combo)
                             },
                             modifier = Modifier.size(40.dp)
@@ -288,31 +276,6 @@ fun ControllerBindingDialog(
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(bottom = 4.dp)
                             )
-
-                            if (selectedBindings.size > 1) {
-                                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                                    SegmentedButton(
-                                        selected = selectedMode == BindingCombo.Mode.SIMULTANEOUS,
-                                        onClick = { selectedMode = BindingCombo.Mode.SIMULTANEOUS },
-                                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                                        label = { Text(stringResource(app.gamenative.R.string.binding_mode_simultaneous)) },
-                                    )
-                                    SegmentedButton(
-                                        selected = selectedMode == BindingCombo.Mode.SEQUENCE,
-                                        onClick = { selectedMode = BindingCombo.Mode.SEQUENCE },
-                                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                                        label = { Text(stringResource(app.gamenative.R.string.binding_mode_sequence)) },
-                                    )
-                                }
-                                if (selectedMode == BindingCombo.Mode.SEQUENCE) {
-                                    DelayTextField(
-                                        label = stringResource(app.gamenative.R.string.binding_sequence_delay_ms),
-                                        value = selectedSequenceDelayMs,
-                                        valueRange = BindingCombo.MIN_SEQUENCE_DELAY_MS..BindingCombo.MAX_SEQUENCE_DELAY_MS,
-                                        onValueChange = { selectedSequenceDelayMs = it },
-                                    )
-                                }
-                            }
 
                             // Helper function to render category button
                             @Composable

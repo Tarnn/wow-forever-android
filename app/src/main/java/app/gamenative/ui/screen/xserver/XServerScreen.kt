@@ -71,7 +71,6 @@ import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.pointerInteropFilter
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -114,17 +113,14 @@ import app.gamenative.ui.data.XServerState
 import app.gamenative.GameSessionService
 import app.gamenative.ui.screen.wow.HeatGuard
 import app.gamenative.ui.screen.wow.TabletopMode
+import app.gamenative.ui.screen.wow.WoWLauncherState
 import app.gamenative.ui.screen.wow.WowMachineIdentity
 import app.gamenative.ui.widget.PerformanceHudView
 import app.gamenative.utils.AssetUtils
 import app.gamenative.utils.ContainerUtils
 import app.gamenative.utils.Foldable
-import app.gamenative.utils.HOT_FPS_CAP
 import app.gamenative.utils.Hinge
-import app.gamenative.utils.effectiveFrameCap
-import app.gamenative.utils.nextHotState
-import app.gamenative.utils.isScreenShapeMismatch
-import app.gamenative.utils.landscapeSize
+import app.gamenative.utils.displayRateForCap
 import app.gamenative.utils.tabletopGameHeight
 import app.gamenative.utils.downloader.CoreDriverDownloader
 import app.gamenative.utils.LsfgQuickMenuHelper
@@ -419,6 +415,22 @@ private fun updateTabletopHost(host: ViewGroup, tabletopHeight: Int?) {
     }
 }
 
+/**
+ * Asks the display for a refresh rate matching a low frame [cap] (heat guard, battery mode, background), so a 120 Hz
+ * panel can drop and save power; clears the request otherwise. See [displayRateForCap].
+ */
+private fun requestDisplayRate(view: View?, cap: Int) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+    val surface = (view as? android.view.SurfaceView)?.holder?.surface?.takeIf { it.isValid } ?: return
+    runCatching {
+        surface.setFrameRate(
+            displayRateForCap(cap),
+            android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT,
+            android.view.Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS,
+        )
+    }.onFailure { Timber.w(it, "Couldn't set the display refresh rate") }
+}
+
 private fun extractExecutableBasename(path: String): String {
     if (path.isBlank()) return ""
     return normalizeProcessName(path)
@@ -531,29 +543,6 @@ fun XServerScreen(
         ),
     )
 
-    // Folding or unfolding mid-game keeps the game's shape, which can leave wide black bars. Say once how to fix it.
-    val configuration = LocalConfiguration.current
-    var startWindowSize by remember { mutableStateOf<String?>(null) }
-    var screenShapeHintShown by remember { mutableStateOf(false) }
-    LaunchedEffect(configuration.screenWidthDp, configuration.screenHeightDp) {
-        if (screenShapeHintShown || !Foldable.isFoldable(context)) return@LaunchedEffect
-        val bounds = androidx.window.layout.WindowMetricsCalculator.getOrCreate().computeCurrentWindowMetrics(context).bounds
-        val window = landscapeSize(bounds.width(), bounds.height()) ?: return@LaunchedEffect
-        val started = startWindowSize
-        if (started == null) {
-            startWindowSize = window
-            return@LaunchedEffect
-        }
-        if (window == started) return@LaunchedEffect
-        val (gameWidth, gameHeight) = parseScreenSize(container.screenSize) ?: return@LaunchedEffect
-        if (isScreenShapeMismatch(gameWidth, gameHeight, bounds.width(), bounds.height())) {
-            screenShapeHintShown = true
-            SnackbarManager.show(
-                "WoW keeps the screen shape it started with. To fill this screen, change Fit in the launcher and restart the game.",
-            )
-        }
-    }
-
     val xServerState = rememberSaveable(stateSaver = XServerState.Saver) {
         mutableStateOf(
             XServerState(
@@ -664,9 +653,8 @@ fun XServerScreen(
     var detectedMaxRefreshRateHz by remember { mutableIntStateOf(detectMaxRefreshRateHz(context, null)) }
     var fpsLimiterEnabled by rememberSaveable(container.id) { mutableStateOf(initialFpsLimiterEnabled(container)) }
     var fpsLimiterTarget by rememberSaveable(container.id) { mutableIntStateOf(initialFpsLimiterTarget(container)) }
-    // Tighten the player's frame cap while the game can't be seen, and (heat guard) while the phone is hot.
-    var isGameVisible by remember { mutableStateOf(true) }
-    var isPhoneHot by remember { mutableStateOf(false) }
+    // The caps the app applies by itself (background, heat guard, battery game mode): see GameSessionTuning.
+    val autoCaps = remember { AutomaticFrameCaps() }
 
     val gyroOverlaySuppressed = showQuickMenu || keepPausedForEditor || showElementEditor ||
         showPhysicalControllerDialog || showTouchGestureDialog || showShooterModeDialog ||
@@ -780,7 +768,7 @@ fun XServerScreen(
     }
 
     fun effectiveFpsLimit(): Int =
-        effectiveFrameCap(if (fpsLimiterEnabled) fpsLimiterTarget else 0, hot = isPhoneHot, visible = isGameVisible)
+        autoCaps.apply(if (fpsLimiterEnabled) fpsLimiterTarget else 0)
 
     fun applyLsfgSettings() {
         LsfgQuickMenuHelper.applySettings(
@@ -836,50 +824,16 @@ fun XServerScreen(
         applyFpsLimiterToEngines(effectiveFpsLimit())
     }
 
-    // The background and heat caps. With frame generation (LSFG) on, the layer does the pacing and the engines get no
-    // cap, so the layer is given the cap live too, without changing the player's saved setting.
+    // The automatic caps changed. With frame generation (LSFG) on, the layer does the pacing and the engines get no
+    // cap, so the layer is given the cap live too, without changing the player's saved setting. A low cap also lets a
+    // 120 Hz panel drop its refresh rate; not with LSFG, which presents a multiple of the cap, so a display at the
+    // cap's rate would throw the generated frames away.
     fun applyAutomaticFrameCap() {
         val limit = effectiveFpsLimit()
+        val frameGeneration = isLsfgAvailable && lsfgMultiplier >= 2
         applyFpsLimiterToEngines(limit)
-        if (isLsfgAvailable && lsfgMultiplier >= 2) LsfgQuickMenuHelper.applyLiveFpsCap(container, limit)
-    }
-
-    // The game keeps running in the background so it stays connected (suspend policy "never"), drawing frames no one
-    // sees: cap it hard until it's visible again. Applied straight from the callbacks, since Compose doesn't recompose
-    // while the app is in the background.
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            val visible = when (event) {
-                Lifecycle.Event.ON_STOP -> false
-                Lifecycle.Event.ON_START -> true
-                else -> return@LifecycleEventObserver
-            }
-            if (visible != isGameVisible) {
-                isGameVisible = visible
-                applyAutomaticFrameCap()
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
-    // Heat guard: Android's thermal status, with hysteresis, so a phone throttling hard runs a steady 30 FPS instead.
-    DisposableEffect(Unit) {
-        val powerManager = context.getSystemService(PowerManager::class.java)
-        if (powerManager == null || !HeatGuard.enabled(context)) return@DisposableEffect onDispose { }
-        val listener = PowerManager.OnThermalStatusChangedListener { status ->
-            val hot = nextHotState(isPhoneHot, status)
-            if (hot != isPhoneHot) {
-                isPhoneHot = hot
-                applyAutomaticFrameCap()
-                SnackbarManager.show(
-                    if (hot) "Your phone is hot, so WoW is capped at $HOT_FPS_CAP FPS until it cools down." else "Your phone has cooled down: frame cap lifted.",
-                )
-            }
-        }
-        // Delivered on the main thread, like the Compose state it writes.
-        powerManager.addThermalStatusListener(ContextCompat.getMainExecutor(context), listener)
-        onDispose { powerManager.removeThermalStatusListener(listener) }
+        if (frameGeneration) LsfgQuickMenuHelper.applyLiveFpsCap(container, limit)
+        requestDisplayRate(xServerView as? View, if (frameGeneration) 0 else limit)
     }
 
     fun restorePerformanceHudPosition() {
@@ -1485,6 +1439,18 @@ fun XServerScreen(
                 false
             }
 
+            QuickMenuAction.RESTART_TO_FIT -> {
+                // The game's screen can't change size while it runs: restart it, shaped for the screen it's on now.
+                imeInputReceiver?.hideKeyboard()
+                if (PluviaApp.isOverlayPaused && !neverSuspend) {
+                    PluviaApp.xEnvironment?.resumeGameProcesses()
+                }
+                clearOverlayPauseState()
+                WoWLauncherState.requestRelaunchForCurrentScreen()
+                exit(xServerView!!.getxServer().winHandler, frameRating, container, appId, onExit, navigateBack, "restart_to_fit")
+                true
+            }
+
             QuickMenuAction.EXIT_GAME -> {
                 imeInputReceiver?.hideKeyboard()
                 // Resume processes before exiting so they can receive SIGTERM cleanly.
@@ -1500,6 +1466,13 @@ fun XServerScreen(
             else -> false
         }
     }
+
+    GameSessionTuning(
+        caps = autoCaps,
+        screenSize = container.screenSize,
+        onCapsChanged = { applyAutomaticFrameCap() },
+        onRestartToFit = { onQuickMenuItemSelected(QuickMenuAction.RESTART_TO_FIT) },
+    )
 
     val gameBack: () -> Unit = gameBack@{
         val imeVisible = ViewCompat.getRootWindowInsets(view)
@@ -1544,6 +1517,10 @@ fun XServerScreen(
 
     DisposableEffect(Unit) {
         val inputManager = context.getSystemService(Context.INPUT_SERVICE) as InputManager
+        // Reattach Wine's pad when a controller gets its slot after ControllerManager's settle delay.
+        val stopSlotRefresh = refreshOnControllerSlotChanges(ControllerManager.getInstance(), { view.post(it) }) {
+            if (!isExiting.get()) xServerView?.getxServer()?.winHandler?.refreshControllerMappingsForHotplug()
+        }
 
         val deviceListener = object : InputManager.InputDeviceListener {
             override fun onInputDeviceAdded(deviceId: Int) {
@@ -1573,6 +1550,7 @@ fun XServerScreen(
 
         onDispose {
             inputManager.unregisterInputDeviceListener(deviceListener)
+            stopSlotRefresh()
         }
     }
 
@@ -2556,6 +2534,7 @@ fun XServerScreen(
             PluviaApp.radialMenuCoordinator?.bindInputControlsView(icView)
 
             xServerView.getxServer().winHandler.setInputControlsView(PluviaApp.inputControlsView)
+            requestUnbufferedControllerInput(xServerView as? View, PluviaApp.touchpadView, icView)
 
             // Add InputControlsView (portrait: inside fixed-height container at bottom; landscape: overlay)
             if (isPortrait) {

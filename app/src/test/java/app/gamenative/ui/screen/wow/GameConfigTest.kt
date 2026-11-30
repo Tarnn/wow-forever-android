@@ -1,6 +1,8 @@
 package app.gamenative.ui.screen.wow
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -43,6 +45,62 @@ class GameConfigTest {
         val root = install("us", "SET portal \"US\"\nSET gxApi \"D3D11\"\n")
         ensureGameConfig(root, "1920x1080", GameRegion.EU)
         assertEquals(listOf("SET portal \"EU\""), portals(root))
+    }
+
+    @Test
+    fun launcherCvars_areWrittenAndRecorded() {
+        val root = install("us")
+        val written = ensureGameConfig(root, "1012x912", null, LauncherCvars(forced = mapOf("maxFPS" to "30"), uiScale = "0.8"))
+        val lines = configWtf(root).readLines()
+        assertTrue("SET maxFPS \"30\"" in lines)
+        assertTrue("SET useUiScale \"1\"" in lines)
+        assertTrue("SET uiScale \"0.8\"" in lines)
+        // The handheld defaults are still written on first boot.
+        assertTrue("SET gxApi \"D3D11\"" in lines)
+        assertEquals(mapOf("maxFPS" to "30", "uiScale" to "0.8"), written)
+    }
+
+    @Test
+    fun launcherCvars_releasedToDefaultAreRemoved() {
+        val root = install("us", "SET Sound_NumChannels \"32\"\nSET maxFPS \"30\"\n")
+        val written = ensureGameConfig(
+            root,
+            "1920x1080",
+            null,
+            LauncherCvars(
+                released = mapOf("Sound_NumChannels" to null, "maxFPS" to null),
+                written = mapOf("Sound_NumChannels" to "32", "maxFPS" to "60"),
+            ),
+        )
+        val lines = configWtf(root).readLines()
+        assertFalse(lines.any { it.startsWith("SET Sound_NumChannels ") })
+        // The player changed this one since the launcher wrote it.
+        assertTrue("SET maxFPS \"30\"" in lines)
+        assertTrue(written.isEmpty())
+    }
+
+    @Test
+    fun upToDateConfig_isLeftAsItIs() {
+        val config = "SET gxWindowedResolution \"1920x1080\"\nSET gxApi \"D3D11\"\nSET portal \"US\"\n" +
+            "SET gxFullscreenResolution \"1920x1080\"\nSET uiScale \"0.9\"\nSET useUiScale \"1\"\nSET farclip \"800\"\n"
+        val root = install("us", config)
+        ensureGameConfig(root, "1920x1080", null, LauncherCvars(uiScale = "0.9", written = mapOf("uiScale" to "0.9")))
+        assertEquals(config, configWtf(root).readText())
+    }
+
+    @Test
+    fun afterResetUi_freshDefaultsAreWritten() {
+        val root = install("us", "SET farclip \"800\"\nSET gxApi \"D3D11\"\n")
+        // An upgraded beta install still has the beta's settings, which mustn't come back after a reset.
+        File(root, "${WowClientDownloader.LEGACY_FLAVOR_DIR}/WTF/Config.wtf").apply { parentFile?.mkdirs() }.writeText("SET farclip \"400\"\n")
+        SettingsBackup.resetUi(File(root, WowClientDownloader.FLAVOR_DIR))
+
+        ensureGameConfig(root, "1920x1080", null)
+
+        val lines = configWtf(root).readLines()
+        assertTrue("SET farclip \"1200\"" in lines)
+        assertTrue("SET showScreenNarrationDialog \"0\"" in lines)
+        assertEquals(1, lines.count { it.startsWith("SET farclip ") })
     }
 
     @Test

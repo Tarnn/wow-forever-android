@@ -51,7 +51,7 @@ android {
         buildConfigField("boolean", "GOLD", "false")
         // GitHub repository (owner/name) whose latest release the in-app updater offers. Only releases signed with
         // the same key as the installed app are installed.
-        buildConfigField("String", "UPDATE_REPO", "\"Tarnn/wow-forever-android\"")
+        buildConfigField("String", "UPDATE_REPO", "\"Tarnn/wow-forever-android-fold\"")
         val iconValue = "@mipmap/ic_launcher"
         val iconRoundValue = "@mipmap/ic_launcher_round"
         manifestPlaceholders.putAll(
