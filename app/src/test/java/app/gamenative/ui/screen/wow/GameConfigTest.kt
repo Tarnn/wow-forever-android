@@ -149,4 +149,35 @@ class GameConfigTest {
             configWtf(root).readLines().filter { it.contains("Resolution ") },
         )
     }
+
+    @Test
+    fun aConfigFromAPcGetsTheHandheldLimitsOnce() {
+        val root = install("us", "SET farclip \"3000\"\nSET shadowMode \"2\"\nSET graphicsQuality \"7\"\n")
+        val written = ensureGameConfig(root, "1920x1080", null, LauncherCvars(once = HANDHELD_LIMITS))
+        val lines = configWtf(root).readLines()
+        assertTrue(lines.contains("SET farclip \"1200\""))
+        assertTrue(lines.contains("SET shadowMode \"0\""))
+        // Nothing else of the player's is touched.
+        assertTrue(lines.contains("SET graphicsQuality \"7\""))
+
+        // Raised again in-game: from now on it's theirs.
+        configWtf(root).writeText(lines.joinToString("\n") { if (it.startsWith("SET farclip ")) "SET farclip \"2500\"" else it } + "\n")
+        ensureGameConfig(root, "1920x1080", null, LauncherCvars(once = HANDHELD_LIMITS, written = written))
+        assertTrue(configWtf(root).readLines().contains("SET farclip \"2500\""))
+    }
+
+    @Test
+    fun theTouchStickDeadzonesAreWrittenWhileMissing() {
+        val root = install("us")
+        ensureGameConfig(root, "1920x1080", null)
+        val sticks = File(configWtf(root).parentFile, TOUCH_STICKS_CONFIG)
+        val config = org.json.JSONObject(sticks.readText()).getJSONArray("configs").getJSONObject(0)
+        assertEquals(4, config.getJSONArray("stickConfigs").length())
+        assertEquals(0.08, config.getJSONArray("stickConfigs").getJSONObject(0).getDouble("deadzone"), 0.0001)
+
+        // A player's own numbers stay.
+        sticks.writeText("{}")
+        ensureGameConfig(root, "1920x1080", null)
+        assertEquals("{}", sticks.readText())
+    }
 }

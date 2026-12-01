@@ -1483,7 +1483,7 @@ private object LauncherCvarRecord {
 
 /** The 16:9 render budget, before it's reshaped to the window's aspect ratio. Defaults to the GPU profile's size. */
 enum class RenderResolution(val size: String, val label: String) {
-    HD("1280x720", "720p"), HD_PLUS("1600x900", "900p"), FULL_HD("1920x1080", "1080p");
+    QUARTER_HD("960x540", "540p"), HD("1280x720", "720p"), HD_PLUS("1600x900", "900p"), FULL_HD("1920x1080", "1080p");
 
     companion object {
         private const val KEY_RESOLUTION = "resolution"
@@ -1722,12 +1722,14 @@ private data class GpuProfile(
     companion object {
         fun detect(context: Context) = when {
             // The bundled Turnip v32 is known to hit a driver assertion at 1080p on Adreno 8xx, so Sharp UI, which
-            // sizes the window up a step, never takes it past 900p there.
+            // sizes the window up, never takes it past 900p there.
+            // Defaults to 540p for the 3D world: a Fold 7 at 720p reached its severe thermal status within five
+            // minutes, where it holds the GPU to a fraction of its speed. The window, and so the UI, stays at 900p.
             isAdreno8xxDevice(context) ->
                 GpuProfile(
                     ADRENO_8XX_DRIVER,
                     "noconform,sysmem",
-                    "1280x720",
+                    "960x540",
                     "Adreno 8xx",
                     "Snapdragon 8 Elite / Adreno 8xx",
                     sharpUiLimit = RenderResolution.HD_PLUS,
@@ -1909,13 +1911,8 @@ private val CONFIG_DEFAULTS = linkedMapOf(
     "graphicsQuality" to "\"0\"",
     "ResampleQuality" to "\"0\"",
     "RenderScale" to "\"1\"",
-    "farclip" to "\"1200\"",
-    "horizonClip" to "\"1200\"",
-    "RAIDfarclip" to "\"1200\"",
-    "RAIDhorizonClip" to "\"1200\"",
-    "shadowMode" to "\"0\"",
-    "graphicsShadowQuality" to "\"0\"",
-    "raidGraphicsShadowQuality" to "\"0\"",
+    // How far the world is drawn, and shadows: the same values the launcher writes once into a config it didn't write.
+    *HANDHELD_LIMITS.map { (key, value) -> key to "\"$value\"" }.toTypedArray(),
     "worldBaseMip" to "\"0\"",
     "RAIDworldBaseMip" to "\"0\"",
     "graphicsTextureResolution" to "\"2\"",
@@ -1975,6 +1972,9 @@ internal fun ensureGameConfig(
         configWtf.parentFile?.mkdirs()
         configWtf.writeText(CONFIG_DEFAULTS.entries.joinToString("\n") { "SET ${it.key} ${it.value}" } + "\n")
     }
+    // WoW loads every GamePadConfig_*.json beside Config.wtf on top of its own defaults. Written only while it's
+    // missing, so the player's own numbers in it stay.
+    File(configWtf.parentFile, TOUCH_STICKS_CONFIG).takeIf { !it.exists() }?.writeText(TOUCH_STICKS_JSON)
 
     val forced = mapOf(
         "gxApi" to CONFIG_DEFAULTS.getValue("gxApi"),
@@ -2025,6 +2025,36 @@ private const val INTERFACE_STYLE = "InputDeviceInterfaceStyle"
 private const val GAMEPAD_INPUT = "GamePadEnable"
 
 private const val CONFIG_WTF = "$FLAVOR_DIR/WTF/Config.wtf"
+
+internal const val TOUCH_STICKS_CONFIG = "GamePadConfig_Touch.json"
+
+/**
+ * WoW ignores the first quarter of a stick's travel (and a fifth more for looking up or down), which a real controller
+ * needs because its sticks don't rest exactly at the centre. A stick drawn on a touchscreen rests at exactly zero, so
+ * here that dead travel is only a wait before the game answers. A config with no vendor or product ID applies to every
+ * device; the format is the one WoW describes in the GamePadConfig_Default.json it writes beside this file.
+ */
+private val TOUCH_STICKS_JSON = """
+    {
+        "headerComments": [
+            "On-screen sticks on a touchscreen don't drift, so they don't need a real controller's 25% deadzone.",
+            "The WoW Forever app writes this file when it's missing and leaves an existing one alone: change the numbers to suit.",
+            "The format is described in GamePadConfig_Default.json."
+        ],
+        "configVersion": 4,
+        "configs": [
+            {
+                "name": "Touch sticks",
+                "stickConfigs": [
+                    { "stick": "Left", "axisX": "LStickX", "axisY": "LStickY", "deadzone": 0.08 },
+                    { "stick": "Right", "axisX": "RStickX", "axisY": "RStickY", "deadzone": 0.08 },
+                    { "stick": "Movement", "axisX": "LStickX", "axisY": "LStickY", "deadzoneX": 0.05, "deadzoneY": 0.05, "deadzone": 0.08 },
+                    { "stick": "Camera", "axisX": "RStickX", "axisY": "RStickY", "deadzoneX": 0.05, "deadzoneY": 0.05, "deadzone": 0.08 }
+                ]
+            }
+        ]
+    }
+""".trimIndent() + "\n"
 
 // The portal Config.wtf already points at, else the install's region from .build.info. Runs while the launcher is
 // composed, before storage access may be granted: after a reinstall, files the old install left can't be read yet.

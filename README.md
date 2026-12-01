@@ -25,6 +25,7 @@ The game is Blizzard's own **Windows ARM64** client, running on the phone itself
 - [Playing on a Fold](#playing-on-a-fold): touch controls, Fit, Restart to fit, tabletop mode, signing in
 - [The setup screen](#the-setup-screen)
 - [Heat, battery and smoothness](#heat-battery-and-smoothness)
+- [Playing on a PC too](#playing-on-a-pc-too): keeping add-on progress the same on both
 - [Updating the game](#updating-the-game), and what a patch can break
 - [Troubleshooting](#troubleshooting)
 - [Building from source](#building-from-source)
@@ -47,7 +48,7 @@ The game is Blizzard's own **Windows ARM64** client, running on the phone itself
 - **Tabletop mode:** half-fold the phone like a small laptop and the game moves above the fold, leaving the bottom half to the sticks.
 
 **Heat, battery and smoothness**
-- **Heat guard:** steps the frame rate down 60 → 45 → 30 as the phone heats up, before Samsung's throttling turns it into stutter, and back up as it cools.
+- **30 FPS by default:** the frame limiter starts at 30, and you can raise it in the in-game menu. The **heat guard** steps the frame rate down a notch at a time (24, 20, 15) when the phone is about to run into Samsung's hard throttling, and back up as it cools.
 - **In the background:** the game drops to 10 FPS while you're in another app (to read an authenticator code, say) and stays connected.
 - **Game Booster and game modes:** One UI can recognise the app as a game, which unlocks the Game Booster panel. Tap **Enable Game Booster** on the launcher once, or update the app in-app. Android's battery game mode caps the game at 30 FPS.
 - **Display and Wi-Fi:** low frame caps let the 120 Hz screen drop its refresh rate, and Wi-Fi is kept out of power-save while you play, for fewer lag spikes.
@@ -70,7 +71,7 @@ The game is Blizzard's own **Windows ARM64** client, running on the phone itself
 
 | Phone | Status |
 | :--- | :--- |
-| **Galaxy Z Fold 7** (Snapdragon 8 Elite for Galaxy / Adreno 830) | The target device, and the one this fork is played and tested on. It uses the Adreno 8xx profile: Turnip v32 and a 720p pixel budget. |
+| **Galaxy Z Fold 7** (Snapdragon 8 Elite for Galaxy / Adreno 830) | The target device, and the one this fork is played and tested on. It uses the Adreno 8xx profile: Turnip v32, the 3D world at 540p and the game window at 900p. |
 | Galaxy Z Fold 8 | The original project checked that controls keep working when it's folded and unfolded mid-game. |
 | Galaxy Z Fold 6 (Snapdragon 8 Gen 3 for Galaxy / Adreno 750) | Expected to work, with the Adreno 750 profile (900p). |
 | Galaxy Z Fold 5 (Snapdragon 8 Gen 2 for Galaxy / Adreno 740) | Expected to work, with the Adreno 740 profile (1080p). Try 900p if it runs hot. |
@@ -167,8 +168,9 @@ On top of the game there are only these controls:
 
 - **Left stick:** moves your character. A quick tap on it toggles auto-run.
   - The tap presses `\`. Bind **Toggle Autorun** to `\` in WoW's key bindings for it to work (WoW's own default for it is Num Lock).
-- **Right stick:** turns the camera. A quick tap on it jumps (it presses Space).
-- **Keyboard** and **Map** buttons, at the top: the Android keyboard for chat, and WoW's world map (it presses M).
+- **Right stick:** turns the camera, faster the further you push it: full speed is your thumb at the edge of the circle. A quick tap on it jumps (it presses Space).
+- **A stick centres where your thumb lands** inside its circle, and is drawn there while you hold it. Touching it doesn't move anything; pushing does, in the direction your thumb goes.
+- **Keyboard** and **Map** buttons, at the top, either side of the centre: the Android keyboard for chat, and WoW's world map (it presses M). The centre is left free for a guide add-on's arrow.
 
 Everything else you touch goes to the game. The sticks are a gamepad as far as WoW is concerned, but the game stays on its standard interface: this fork doesn't use WoW's controller interface.
 
@@ -240,10 +242,10 @@ Lay the phone flat and the game fills the screen again.
   - The game logs straight into that region.
   - It's also installed and updated to that region's build, which can differ right after a patch.
   - New installs guess from the phone's country.
-- **Resolution:** the pixel budget the 3D world is rendered at: 720p, 900p or 1080p. It's reshaped for **Fit**.
-  - A Fold 7 defaults to 720p, which runs much smoother on the Adreno 8xx driver.
+- **Resolution:** the pixel budget the 3D world is rendered at: 540p, 720p, 900p or 1080p. It's reshaped for **Fit**.
+  - A Fold 7 defaults to 540p. At 720p it reached Android's "severe" heat level within five minutes, and from there the phone holds its graphics chip to a fraction of its speed. If you've picked a resolution before, yours is kept: choose 540p yourself.
   - A Fold 6 defaults to 900p, and a Fold 5 to 1080p.
-  - **The game window is one size larger** than that (720p to 900p, 900p to 1080p), and FSR upscales the 3D world into it. Text and the UI are drawn sharper, and the interface has more room. This isn't a setting. On Adreno 8xx the window never goes above 900p, since the bundled driver is known to crash at 1080p, so at 900p there the window is 900p too.
+  - **The game window is larger** than that (540p and 720p to 900p, 900p to 1080p), and FSR upscales the 3D world into it. Text and the UI are drawn sharper, and the interface has more room. This isn't a setting. On Adreno 8xx the window never goes above 900p, since the bundled driver is known to crash at 1080p, so at 900p there the window is 900p too.
 - **UI scale:** on the near-square inner screen the launcher sets WoW's UI scale to 0.64, the smallest WoW's own slider goes. In the larger window that gives the interface about the width it has on a 16:9 monitor, so the action bars, micro menu, bags and chat of a layout made on a PC don't overlap. On wider screens it leaves the scale to WoW. Once you pick your own scale in-game, the launcher leaves it alone.
 - **More options:** these apply at the next launch.
   - **Heat guard** (on by default): see [Heat, battery and smoothness](#heat-battery-and-smoothness).
@@ -269,10 +271,15 @@ Lay the phone flat and the game fills the screen again.
 
 The Fold is thin, and WoW keeps its GPU busy. The app works with the phone's heat and power management rather than against it.
 
+- **Frame limiter** (30 FPS by default):
+  - It's the **FPS limiter** at the top of the in-game menu's **Performance HUD** tab. Your own setting there is kept.
+  - Heat is what limits a phone here, not speed. Once it's hot enough, Android throttles it, and the frame rate drops far below 30 and turns uneven. On a Fold 7 that was 12 to 18 FPS.
+- **View distance and shadows:** the launcher sets a short view distance (1200) and no shadows, once, including in a `Config.wtf` that came with your game files from a PC. After that they're yours: change them in WoW's graphics settings and they stay.
 - **Heat guard** (on by default):
   - It watches Android's thermal status and its 10-second heat forecast.
-  - It caps the game at 45 FPS as the phone warms up, and at 30 FPS when it's hot. A steady 30 is smoother than a throttled 60.
-  - It lifts the cap step by step as the phone cools, with a short notice each time.
+  - A Fold 7 turns "severe" at a skin temperature of 45°C, and then holds its graphics chip to about a sixth of its speed for as long as the game runs: about 10 FPS. The guard's job is to stay short of that.
+  - When the forecast comes within 1.5°C of it, the guard lowers the frame rate one step, waits 20 seconds, and lowers it again if that wasn't enough. From the default 30 the steps are 24, 20 and 15. From 60 or no limit they start at 45 and 30.
+  - It raises the cap again a step at a time once the phone has cooled, with a short notice each time. In between, it holds: the game settles at the frame rate the phone can keep up.
   - It never raises a lower cap you set yourself.
 - **In the background:** while you're in another app or the screen is off, the game runs at 10 FPS and stays connected to the server.
 - **Game Booster:** once One UI recognises the app as a game, the Game Booster panel works in-game.
@@ -283,6 +290,25 @@ The Fold is thin, and WoW keeps its GPU busy. The app works with the phone's hea
   - Android's **battery game mode** caps the game at 30 FPS.
 - **Refresh rate:** with a heat, battery or background cap, the 120 Hz screen is allowed to drop to a matching refresh rate.
 - **Wi-Fi:** stays in low-latency mode while the game runs, for fewer lag spikes.
+
+---
+
+## Playing on a PC too
+
+Your characters, action bars and key bindings live on Blizzard's servers, so they're the same everywhere. An add-on's own progress isn't: each device keeps its copy in `WTF/.../SavedVariables`. A guide add-on that is on step 95 on your PC starts over on the phone, and the other way round.
+
+`tools/sync_addon_saves.py` brings both sides up to date from the PC, with the phone connected over adb (USB or wireless debugging):
+
+```bash
+python tools/sync_addon_saves.py --dry-run   # shows what it would do
+python tools/sync_addon_saves.py             # does it
+```
+
+- Close the game on both first. WoW writes these files when you log out, so the tool refuses to run while either is open.
+- For each save, the side that changed last wins, and the file it replaces is kept beside it as `<AddOn>.lua.before-sync`.
+- Only add-on saves are touched, and only for add-ons installed on both, in an account that has played on both. Settings, key bindings, macros and layouts are left alone.
+- `--to-phone` or `--to-pc` copies one way only. `--pc` points it at a game folder that isn't in the standard place.
+- It needs Python 3 and adb (Android's platform-tools) on the PC.
 
 ---
 
@@ -322,7 +348,7 @@ The app's own updater offers new releases of this fork on the setup screen.
 | :--- | :--- |
 | Tapping the left stick doesn't start auto-run | The tap presses `\`. Bind **Toggle Autorun** to `\` in WoW's key bindings. |
 | A long press doesn't loot or skin | Keep your finger still until the click lands, about a third of a second. Moving it turns the press into a camera drag. |
-| Action bars, bags or chat overlap on the inner screen | Let the launcher set the UI scale: reset WoW's own UI scale slider if you've moved it. If **Resolution** is 900p on a Fold 7, go back to 720p: the game window can't be larger than 900p there, so the interface gets less room. |
+| Action bars, bags or chat overlap on the inner screen | Let the launcher set the UI scale: reset WoW's own UI scale slider if you've moved it. If **Resolution** is 900p on a Fold 7, go back to 540p or 720p: the game window can't be larger than 900p there, so the interface gets less room. |
 | Black bars after folding or unfolding | Tap **Restart to fit**, or set **Fit** to the screen you play on. |
 | The game doesn't continue on the cover screen | Allow WoW Forever under **Settings → Display → Continue apps on cover screen**. |
 | Tabletop mode doesn't kick in | Turn on auto-rotate. Turn the unfolded phone so the fold runs across the screen, and half-fold it. |

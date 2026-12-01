@@ -45,7 +45,9 @@ class ControlElementDPadRemapTest {
             setBindingComboAt(1, BindingCombo.fromBindings(bindings))
         }
 
-        assertTrue(element.handleTouchDown(1, 115f, 100f))
+        // A stick is centred where the touch lands, so it's the move that deflects it.
+        assertTrue(element.handleTouchDown(1, 100f, 100f))
+        assertTrue(element.handleTouchMove(1, 115f, 100f))
         return events.last { it.first }.second
     }
 
@@ -278,7 +280,8 @@ class ControlElementDPadRemapTest {
             )
         }
 
-        assertTrue(element.handleTouchDown(1, 102f, 100f))
+        assertTrue(element.handleTouchDown(1, 100f, 100f))
+        assertTrue(element.handleTouchMove(1, 102f, 100f))
         assertTrue(events.last().first)
         assertTrue(events.last().second > 0f)
         assertTrue(element.handleTouchUp(1))
@@ -364,11 +367,70 @@ class ControlElementDPadRemapTest {
             )
         }
 
-        assertTrue(element.handleTouchDown(1, 115f, 100f))
+        assertTrue(element.handleTouchDown(1, 100f, 100f))
+        assertTrue(element.handleTouchMove(1, 115f, 100f))
         assertTrue(element.handleTouchMove(1, 116f, 100f))
         assertTrue(element.handleTouchMove(1, 100f, 100f))
         assertTrue(element.handleTouchMove(1, 115f, 100f))
         assertEquals(listOf(true, false, true), states)
+    }
+
+    @Test
+    fun `a stick is centred where the touch lands`() {
+        val view = mock<InputControlsView>()
+        val events = captureRightAxisEvents(view)
+        whenever(view.snappingSize).thenReturn(10)
+        val element = ControlElement(view).apply {
+            setType(ControlElement.Type.STICK)
+            setX(100)
+            setY(100)
+            setBindingComboAt(1, BindingCombo.fromBindings(listOf(Binding.GAMEPAD_LEFT_THUMB_RIGHT)))
+        }
+
+        // Landing off-centre doesn't push the stick: a tap there is only a tap.
+        assertTrue(element.handleTouchDown(1, 115f, 100f))
+        assertTrue(events.none { it.second != 0f })
+        // The push is measured from where the thumb landed, the way it moves.
+        assertTrue(element.handleTouchMove(1, 125f, 100f))
+        assertTrue(events.last().second > 0f)
+        // Back where it landed is the centre again, though that isn't the middle of the drawn circle.
+        assertTrue(element.handleTouchMove(1, 115f, 100f))
+        assertEquals(0f, events.last().second, 0f)
+        assertTrue(element.handleTouchUp(1))
+
+        // Each touch starts over from its own landing point.
+        assertTrue(element.handleTouchDown(1, 90f, 100f))
+        assertTrue(events.last().second == 0f)
+        assertTrue(element.handleTouchMove(1, 100f, 100f))
+        assertTrue(events.last().second > 0f)
+    }
+
+    @Test
+    fun `the camera stick turns as far as its knob is pushed`() {
+        fun valueHalfwayOut(binding: Binding): Float {
+            val view = mock<InputControlsView>()
+            val values = mutableListOf<Float>()
+            doAnswer { invocation ->
+                if (invocation.getArgument<Binding>(0) == binding) values += invocation.getArgument<Float>(2)
+                null
+            }.whenever(view).handleInputEvent(any<Binding>(), any(), any())
+            whenever(view.snappingSize).thenReturn(10)
+            val element = ControlElement(view).apply {
+                setType(ControlElement.Type.STICK)
+                setX(100)
+                setY(100)
+                setBindingComboAt(1, BindingCombo.fromBindings(listOf(binding)))
+            }
+            val radius = element.boundingBox.width() / 2f
+            assertTrue(element.handleTouchDown(1, 100f, 100f))
+            assertTrue(element.handleTouchMove(1, 100f + radius / 2f, 100f))
+            return values.last()
+        }
+
+        // The movement stick is at full tilt a third of the way out.
+        assertEquals(1f, valueHalfwayOut(Binding.GAMEPAD_LEFT_THUMB_RIGHT), 0f)
+        // The camera stick halfway out turns at half speed, so a small move of the thumb is a small turn.
+        assertEquals(0.49f, valueHalfwayOut(Binding.GAMEPAD_RIGHT_THUMB_RIGHT), 0.02f)
     }
 
     @Test

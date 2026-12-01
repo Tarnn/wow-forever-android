@@ -5,6 +5,7 @@ import android.app.GameState
 import android.content.Context
 import android.os.Build
 import android.os.PowerManager
+import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -22,6 +23,7 @@ import app.gamenative.ui.screen.wow.HeatGuard
 import app.gamenative.ui.util.SnackbarManager
 import app.gamenative.utils.Foldable
 import app.gamenative.utils.effectiveFrameCap
+import app.gamenative.utils.heatCapChangesFrameRate
 import app.gamenative.utils.heatCapNotice
 import app.gamenative.utils.isScreenShapeMismatch
 import app.gamenative.utils.landscapeSize
@@ -38,8 +40,15 @@ internal class AutomaticFrameCaps {
     @Volatile var heatCap = 0
     @Volatile var batteryMode = false
 
+    /** The player's own cap as last applied (0 for none), for telling whether the heat guard's changes anything. */
+    @Volatile var userCap = 0
+        private set
+
     /** The cap to apply given the player's own [userCap] (0 for none). */
-    fun apply(userCap: Int): Int = effectiveFrameCap(userCap, heatCap, visible, batteryMode)
+    fun apply(userCap: Int): Int {
+        this.userCap = userCap
+        return effectiveFrameCap(userCap, heatCap, visible, batteryMode)
+    }
 }
 
 /**
@@ -64,11 +73,15 @@ internal fun GameSessionTuning(
 
     fun updateHeatCap() {
         val previous = caps.heatCap
-        val cap = nextHeatCap(previous, heat.status, heat.headroom)
+        val now = SystemClock.elapsedRealtime()
+        val sinceStep = if (heat.steppedAt == 0L) Long.MAX_VALUE else now - heat.steppedAt
+        val cap = nextHeatCap(previous, caps.userCap, heat.status, heat.headroom, sinceStep)
         if (cap == previous) return
+        heat.steppedAt = now
         caps.heatCap = cap
         onCapsChanged()
-        SnackbarManager.show(heatCapNotice(previous, cap))
+        // A cap above the player's own changes nothing, and saying "capped at 45" then would be wrong.
+        if (heatCapChangesFrameRate(caps.userCap, previous, cap)) SnackbarManager.show(heatCapNotice(previous, cap))
     }
 
     // Visibility and the battery game mode, both re-read whenever the game comes into view.
@@ -159,6 +172,9 @@ internal fun GameSessionTuning(
 private class HeatReadings {
     @Volatile var status = PowerManager.THERMAL_STATUS_NONE
     @Volatile var headroom = Float.NaN
+
+    /** When the heat guard last changed its cap (SystemClock.elapsedRealtime), 0 for never. */
+    @Volatile var steppedAt = 0L
 }
 
 private class FoldHintState {
