@@ -38,7 +38,6 @@ internal data class ControlAppearance(
     val opacity: Float,
     val strokeScale: Float,
     val lookThrough: Boolean?,
-    val legacyShooterLookThrough: Boolean,
 ) {
     fun applyTo(element: ControlElement) {
         element.setScale(scale)
@@ -46,7 +45,6 @@ internal data class ControlAppearance(
         element.setButtonActiveColor(activeColor, activeColorCustom)
         element.setButtonOpacity(opacity)
         element.setButtonStrokeScale(strokeScale)
-        element.setShooterLookThrough(legacyShooterLookThrough)
         element.lookThroughSetting = lookThrough
     }
 
@@ -59,7 +57,6 @@ internal data class ControlAppearance(
             opacity = element.buttonOpacity,
             strokeScale = element.buttonStrokeScale,
             lookThrough = element.lookThroughSetting,
-            legacyShooterLookThrough = element.shooterLookThroughSetting,
         )
     }
 }
@@ -177,7 +174,6 @@ private fun ControlPreviewPill(
             ControlElement.Type.RANGE_BUTTON -> RangeButtonPreview(normalDrawColor, activeDrawColor, active, orientation, segmentCount, strokeScale)
             ControlElement.Type.STICK -> StickPreview(normalDrawColor, activeDrawColor, active, strokeScale)
             ControlElement.Type.TRACKPAD -> TrackpadPreview(normalDrawColor, activeDrawColor, active, strokeScale)
-            ControlElement.Type.SHOOTER_MODE -> ShooterModePreview(normalDrawColor, activeDrawColor, active, strokeScale)
             else -> ButtonPreview(
                 text = text,
                 shape = shape,
@@ -509,27 +505,6 @@ private fun TrackpadPreview(normalColor: Color, activeColor: Color, active: Bool
             size = Size(size.width - inset * 2f, size.height - inset * 2f),
             cornerRadius = CornerRadius(size.height * 0.08f, size.height * 0.08f),
             style = Stroke(width = strokeWidth * 1.5f)
-        )
-    }
-}
-
-@Composable
-private fun ShooterModePreview(normalColor: Color, activeColor: Color, active: Boolean, strokeScale: Float) {
-    val drawColor = if (active) activeColor else normalColor
-    val strokeWidth = 2.dp * strokeScale
-    Box(
-        modifier = Modifier
-            .size(56.dp)
-            .clip(CircleShape)
-            .background(if (active) activeFillColor(activeColor) else Color.Transparent)
-            .border(strokeWidth, drawColor, CircleShape),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = "DJ",
-            color = drawColor,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold
         )
     }
 }

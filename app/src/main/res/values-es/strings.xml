@@ -196,22 +196,6 @@
     <string name="preset_left_stick">Stick izquierdo</string>
     <string name="preset_right_stick">Stick derecho</string>
 
-    <!-- Shooter Mode -->
-    <string name="shooter_mode_settings">Ajustes de joysticks dinámicos</string>
-    <string name="movement_type">Tipo de movimiento</string>
-    <string name="movement_type_subtitle">Salida del joystick para el movimiento lateral izquierdo.</string>
-    <string name="look_sensitivity">Sensibilidad de mirada</string>
-    <string name="look_sensitivity_subtitle">Multiplicador de sensibilidad de mirada con el ratón.</string>
-    <string name="joystick_size">Tamaño del joystick</string>
-    <string name="joystick_size_subtitle">Multiplicador de tamaño de los joysticks dinámicos.</string>
-    <string name="movement_wasd">WASD</string>
-    <string name="movement_arrow_keys">Teclas de flecha</string>
-    <string name="movement_gamepad_left_stick">Stick izquierdo del mando</string>
-    <string name="look_type">Tipo de mirada</string>
-    <string name="look_type_subtitle">Comportamiento del lado derecho en el modo shooter.</string>
-    <string name="look_type_mouse">Ratón</string>
-    <string name="look_type_gamepad_right_stick">Stick derecho del mando</string>
-
     <!-- Physical Controller Config -->
     <string name="physical_controller_config">Editor de asignaciones de mando físico</string>
     <string name="face_buttons">Botones frontales</string>
@@ -300,9 +284,6 @@
     <string name="show_controller_debug_menu">Mostrar menú de depuración de mandos</string>
     <string name="disable_mouse_input">Desactivar entrada de ratón</string>
     <string name="touchscreen_mode">Modo de pantalla táctil</string>
-    <string name="shooter_mode_toggle">Modo tirador</string>
-    <string name="shooter_mode_on">Activar ratón</string>
-    <string name="shooter_mode_off">Activar sticks</string>
 
     <!-- Gesture Settings Dialog -->
     <string name="gesture_settings_title">Configuración de gestos táctiles</string>
@@ -529,69 +510,6 @@
     <string name="screen_effects_fsr_sharpness_value">%1$d/5</string>
     <string name="transcoder">Transcodificador</string>
 
-    <!-- Shooter Mode Improvements -->
-    <string name="shooter_mode_settings_title">Ajustes del modo shooter</string>
-    <string name="reset_shooter_settings">Restablecer ajustes de shooter</string>
-    <string name="shooter_section_input">Entrada</string>
-    <string name="shooter_section_runtime">Controles en juego</string>
-    <string name="shooter_section_mouse_look">Vista con ratón</string>
-    <string name="shooter_section_joysticks">Joysticks</string>
-    <string name="shooter_section_movement_joystick">Joystick de movimiento</string>
-    <string name="shooter_section_right_joystick">Joystick de vista del stick derecho</string>
-    <string name="shooter_section_movement">Movimiento</string>
-    <string name="look_sensitivity_x">Sensibilidad horizontal</string>
-    <string name="look_sensitivity_x_subtitle">Multiplicador para la vista horizontal con ratón del lado derecho</string>
-    <string name="look_sensitivity_y">Sensibilidad vertical</string>
-    <string name="look_sensitivity_y_subtitle">Multiplicador para la vista vertical con ratón del lado derecho</string>
-    <string name="invert_look_y">Invertir vista vertical</string>
-    <string name="invert_look_y_subtitle">Invierte el movimiento arriba y abajo de la vista con ratón</string>
-    <string name="look_smoothing">Suavizado de vista</string>
-    <string name="look_smoothing_subtitle">Suaviza el movimiento de vista entre muestras táctiles</string>
-    <string name="look_deadzone">Zona muerta de vista</string>
-    <string name="look_deadzone_subtitle">Ignora movimientos pequeños de vista en el lado derecho</string>
-    <string name="mouse_look_acceleration">Aceleración de vista con ratón</string>
-    <string name="mouse_look_acceleration_subtitle">Aumenta la velocidad de vista con ratón cuando el movimiento táctil es más rápido</string>
-    <string name="mouse_acceleration_strength">Fuerza de aceleración</string>
-    <string name="mouse_acceleration_strength_subtitle">Qué tan rápido los arrastres más rápidos añaden velocidad extra al ratón</string>
-    <string name="mouse_acceleration_max">Aceleración máxima</string>
-    <string name="mouse_acceleration_max_subtitle">Multiplicador máximo aplicado durante arrastres rápidos de vista con ratón</string>
-    <string name="win32_relative_mouse_input">Entrada relativa del ratón</string>
-    <string name="win32_relative_mouse_input_subtitle">Envía el movimiento directamente a Wine como entrada relativa del ratón. Prueba esta opción cuando el ratón no funcione dentro del juego.</string>
-    <string name="joystick_opacity">Opacidad del joystick</string>
-    <string name="joystick_opacity_subtitle">Opacidad de los anillos y controles de los joysticks dinámicos</string>
-    <string name="show_shooter_runtime_toggle">Mostrar botón en juego</string>
-    <string name="show_shooter_runtime_toggle_subtitle">Muestra el botón Activar ratón / Activar sticks mientras el modo shooter está activo</string>
-    <string name="movement_joystick_size">Tamaño del joystick de movimiento</string>
-    <string name="movement_joystick_size_subtitle">Multiplicador de tamaño para el joystick dinámico del lado izquierdo</string>
-    <string name="movement_joystick_deadzone">Zona muerta de movimiento</string>
-    <string name="movement_joystick_deadzone_subtitle">Ignora entradas pequeñas del joystick de movimiento del lado izquierdo</string>
-    <string name="movement_stick_sensitivity">Sensibilidad del stick de movimiento</string>
-    <string name="movement_stick_sensitivity_subtitle">Cambia qué tan rápido el stick izquierdo virtual alcanza la salida máxima</string>
-    <string name="movement_joystick_behavior">Comportamiento del joystick de movimiento</string>
-    <string name="movement_joystick_behavior_subtitle">Cómo se comporta el centro del joystick izquierdo durante arrastres largos</string>
-    <string name="look_joystick_size">Tamaño del joystick del stick derecho</string>
-    <string name="look_joystick_size_subtitle">Multiplicador de tamaño cuando el tipo de vista usa el stick derecho del gamepad</string>
-    <string name="look_joystick_deadzone">Zona muerta del stick derecho</string>
-    <string name="look_joystick_deadzone_subtitle">Ignora entradas pequeñas de vista del stick derecho del gamepad</string>
-    <string name="look_stick_sensitivity">Sensibilidad del stick derecho</string>
-    <string name="look_stick_sensitivity_subtitle">Cambia qué tan rápido el stick derecho virtual alcanza la salida máxima</string>
-    <string name="look_joystick_behavior">Comportamiento del joystick del stick derecho</string>
-    <string name="look_joystick_behavior_subtitle">Cómo se comporta el centro del joystick derecho cuando el tipo de vista es stick derecho del gamepad</string>
-    <string name="shooter_movement_zone_width">Ancho de zona de movimiento</string>
-    <string name="shooter_movement_zone_width_subtitle">Ancho de pantalla reservado para toques de movimiento del lado izquierdo</string>
-    <string name="button_drag_look">Vista al arrastrar botones</string>
-    <string name="button_drag_look_subtitle">Permite arrastrar desde botones en pantalla para apuntar o moverse</string>
-    <string name="button_drag_threshold">Umbral de arrastre de botón (px)</string>
-    <string name="joystick_behavior">Comportamiento del joystick</string>
-    <string name="joystick_behavior_anchored">Anclado</string>
-    <string name="joystick_behavior_floating">Flotante</string>
-    <string name="outer_ring_sprint">Sprint en el anillo exterior</string>
-    <string name="outer_ring_sprint_subtitle">Usa una entrada de sprint cuando el joystick de movimiento está cerca del borde</string>
-    <string name="outer_ring_sprint_threshold">Umbral de sprint</string>
-    <string name="outer_ring_sprint_threshold_subtitle">Distancia del joystick necesaria para activar sprint</string>
-    <string name="outer_ring_sprint_press_mode">Presionar acción de sprint</string>
-    <string name="outer_ring_sprint_press_mode_subtitle">Toca la entrada de sprint una vez al entrar en el anillo de sprint en vez de mantenerla presionada</string>
-    <string name="sprint_binding">Acción de sprint</string>
     <string name="gesture_header_gamepad">Gamepad</string>
     <string name="control_appearance">Apariencia del control</string>
     <string name="button_color">Color del control</string>

@@ -248,9 +248,6 @@
     <string name="show_controller_debug_menu">Vis controller-fejlfindingsmenu</string>
     <string name="disable_mouse_input">Deaktivér musinput</string>
     <string name="touchscreen_mode">Touchskærmstilstand</string>
-    <string name="shooter_mode_toggle">Shooter-tilstand</string>
-    <string name="shooter_mode_on">Aktiver mus</string>
-    <string name="shooter_mode_off">Aktiver sticks</string>
 
     <!-- Gesture Settings Dialog -->
     <string name="gesture_settings_title">Touch-gestusindstillinger</string>
@@ -316,22 +313,6 @@
     <string name="gesture_show_debug_overlay_subtitle">Vis midlertidige gestusetiketter øverst i midten</string>
     <string name="gesture_show_cursor_touchscreen_mode">Vis markør i touchskærmstilstand</string>
     <string name="gesture_show_cursor_touchscreen_mode_subtitle">Hold musemarkøren synlig, mens touchskærmsgestus er aktive</string>
-
-    <!-- Shooter Mode -->
-    <string name="shooter_mode_settings">Indstillinger for dynamiske joysticks</string>
-    <string name="movement_type">Bevægelsestype</string>
-    <string name="movement_type_subtitle">Joystick-output til venstre bevægelse</string>
-    <string name="look_sensitivity">Kig-følsomhed</string>
-    <string name="look_sensitivity_subtitle">Mus-kig-følsomhedsmultiplikator</string>
-    <string name="joystick_size">Joystick-størrelse</string>
-    <string name="joystick_size_subtitle">Dynamisk joystick-størrelsesmultiplikator</string>
-    <string name="movement_wasd">WASD</string>
-    <string name="movement_arrow_keys">Piletaster</string>
-    <string name="movement_gamepad_left_stick">Gamepad venstre stick</string>
-    <string name="look_type">Kig-type</string>
-    <string name="look_type_subtitle">Højre side adfærd i shooter-tilstand</string>
-    <string name="look_type_mouse">Mus</string>
-    <string name="look_type_gamepad_right_stick">Gamepad højre stick</string>
 
     <string name="range_button_settings">Indstillinger for intervalknap</string>
     <string name="range_type">Tastinterval</string>
@@ -499,69 +480,6 @@
     <string name="screen_effects_fsr_sharpness_value">%1$d/5</string>
     <string name="transcoder">Transcoder</string>
 
-    <!-- Shooter Mode Improvements -->
-    <string name="shooter_mode_settings_title">Shooter-tilstandsindstillinger</string>
-    <string name="reset_shooter_settings">Nulstil shooter-indstillinger</string>
-    <string name="shooter_section_input">Input</string>
-    <string name="shooter_section_runtime">Kontroller under kørsel</string>
-    <string name="shooter_section_mouse_look">Musekig</string>
-    <string name="shooter_section_joysticks">Joysticks</string>
-    <string name="shooter_section_movement_joystick">Bevægelsesjoystick</string>
-    <string name="shooter_section_right_joystick">Højre stick-kigjoystick</string>
-    <string name="shooter_section_movement">Bevægelse</string>
-    <string name="look_sensitivity_x">Vandret følsomhed</string>
-    <string name="look_sensitivity_x_subtitle">Multiplikator for vandret musekig i højre side</string>
-    <string name="look_sensitivity_y">Lodret følsomhed</string>
-    <string name="look_sensitivity_y_subtitle">Multiplikator for lodret musekig i højre side</string>
-    <string name="invert_look_y">Invertér lodret kig</string>
-    <string name="invert_look_y_subtitle">Vend op og ned for musekig</string>
-    <string name="look_smoothing">Udjævning af kig</string>
-    <string name="look_smoothing_subtitle">Udjævn kigbevægelse mellem berøringsprøver</string>
-    <string name="look_deadzone">Dødzone for kig</string>
-    <string name="look_deadzone_subtitle">Ignorer meget små kigbevægelser i højre side</string>
-    <string name="mouse_look_acceleration">Acceleration for musekig</string>
-    <string name="mouse_look_acceleration_subtitle">Øg musekighastigheden, når berøringsbevægelsen bliver hurtigere</string>
-    <string name="mouse_acceleration_strength">Accelerationsstyrke</string>
-    <string name="mouse_acceleration_strength_subtitle">Hvor hurtigt hurtigere træk giver ekstra musehastighed</string>
-    <string name="mouse_acceleration_max">Maks. acceleration</string>
-    <string name="mouse_acceleration_max_subtitle">Øvre multiplikator ved hurtige musekig-træk</string>
-    <string name="win32_relative_mouse_input">Relativt museinput</string>
-    <string name="win32_relative_mouse_input_subtitle">Send bevægelse direkte til Wine som relativt museinput. Prøv dette, når musen ikke virker i spillet.</string>
-    <string name="joystick_opacity">Joystick-gennemsigtighed</string>
-    <string name="joystick_opacity_subtitle">Gennemsigtighed for dynamiske joystick-ringe og knapper</string>
-    <string name="show_shooter_runtime_toggle">Vis knap i spillet</string>
-    <string name="show_shooter_runtime_toggle_subtitle">Vis knappen Aktiver mus / Aktiver sticks, mens shooter-tilstand er aktiv</string>
-    <string name="movement_joystick_size">Størrelse på bevægelsesjoystick</string>
-    <string name="movement_joystick_size_subtitle">Størrelsesmultiplikator for dynamisk joystick i venstre side</string>
-    <string name="movement_joystick_deadzone">Dødzone for bevægelse</string>
-    <string name="movement_joystick_deadzone_subtitle">Ignorer små input fra bevægelsesjoysticket i venstre side</string>
-    <string name="movement_stick_sensitivity">Følsomhed for bevægelsesstick</string>
-    <string name="movement_stick_sensitivity_subtitle">Ændrer hvor hurtigt den virtuelle venstre stick når fuldt output</string>
-    <string name="movement_joystick_behavior">Adfærd for bevægelsesjoystick</string>
-    <string name="movement_joystick_behavior_subtitle">Hvordan midten af joysticket i venstre side opfører sig ved lange træk</string>
-    <string name="look_joystick_size">Størrelse på højre stick-joystick</string>
-    <string name="look_joystick_size_subtitle">Størrelsesmultiplikator når kigtypen udsender gamepad højre stick</string>
-    <string name="look_joystick_deadzone">Dødzone for højre stick</string>
-    <string name="look_joystick_deadzone_subtitle">Ignorer små input fra gamepadens højre stick til kig</string>
-    <string name="look_stick_sensitivity">Følsomhed for højre stick</string>
-    <string name="look_stick_sensitivity_subtitle">Ændrer hvor hurtigt den virtuelle højre stick når fuldt output</string>
-    <string name="look_joystick_behavior">Adfærd for højre stick-joystick</string>
-    <string name="look_joystick_behavior_subtitle">Hvordan midten af joysticket i højre side opfører sig, når kigtypen er gamepad højre stick</string>
-    <string name="shooter_movement_zone_width">Bredde på bevægelseszone</string>
-    <string name="shooter_movement_zone_width_subtitle">Skærmbredde reserveret til bevægelsesberøringer i venstre side</string>
-    <string name="button_drag_look">Kig ved knaptræk</string>
-    <string name="button_drag_look_subtitle">Tillad træk fra skærmknapper for at sigte eller bevæge</string>
-    <string name="button_drag_threshold">Tærskel for knaptræk (px)</string>
-    <string name="joystick_behavior">Joystick-adfærd</string>
-    <string name="joystick_behavior_anchored">Fastgjort</string>
-    <string name="joystick_behavior_floating">Flydende</string>
-    <string name="outer_ring_sprint">Sprint i yderringen</string>
-    <string name="outer_ring_sprint_subtitle">Brug sprint-input, når bevægelsesjoysticket er tæt på kanten</string>
-    <string name="outer_ring_sprint_threshold">Sprinttærskel</string>
-    <string name="outer_ring_sprint_threshold_subtitle">Joystick-afstand nødvendig for at aktivere sprint</string>
-    <string name="outer_ring_sprint_press_mode">Tryk på sprintbinding</string>
-    <string name="outer_ring_sprint_press_mode_subtitle">Tryk sprint-input én gang, når sprint-ringen nås, i stedet for at holde det nede</string>
-    <string name="sprint_binding">Sprintbinding</string>
     <string name="gesture_header_gamepad">Gamepad</string>
     <string name="control_appearance">Kontroludseende</string>
     <string name="button_color">Kontrolfarve</string>

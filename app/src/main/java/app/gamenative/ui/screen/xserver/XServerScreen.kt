@@ -94,7 +94,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.gamenative.PluviaApp
 import app.gamenative.PrefManager
 import app.gamenative.data.GyroSettings
-import app.gamenative.data.ShooterModeConfig
 import app.gamenative.events.AndroidEvent
 import app.gamenative.ui.enums.Orientation
 import java.util.EnumSet
@@ -612,14 +611,9 @@ fun XServerScreen(
     var elementToEdit by remember { mutableStateOf<com.winlator.inputcontrols.ControlElement?>(null) }
     var showPhysicalControllerDialog by remember { mutableStateOf(false) }
     var showTouchGestureDialog by remember { mutableStateOf(false) }
-    var showShooterModeDialog by remember(container.id) { mutableStateOf(false) }
     var isTouchscreenModeActive by remember { mutableStateOf(container.isTouchscreenMode) }
-    var isShooterModeActive by remember(container.id) { mutableStateOf(container.isShooterMode) }
     var currentGestureConfig by remember {
         mutableStateOf(app.gamenative.data.TouchGestureConfig.fromJson(container.getGestureConfig()))
-    }
-    var currentShooterConfig by remember(container.id) {
-        mutableStateOf(ShooterModeConfig.fromJson(container.getShooterConfig()))
     }
     fun shouldShowMouseCursor(): Boolean {
         return !container.isDisableMouseInput &&
@@ -657,7 +651,7 @@ fun XServerScreen(
     val autoCaps = remember { AutomaticFrameCaps() }
 
     val gyroOverlaySuppressed = showQuickMenu || keepPausedForEditor || showElementEditor ||
-        showPhysicalControllerDialog || showTouchGestureDialog || showShooterModeDialog ||
+        showPhysicalControllerDialog || showTouchGestureDialog ||
         isEditMode
     SyncGyroOverlaySuppression(
         suppressed = gyroOverlaySuppressed,
@@ -1385,31 +1379,6 @@ fun XServerScreen(
                         }
                     }
                 }
-                false
-            }
-
-            QuickMenuAction.SHOOTER_MODE -> {
-                val newMode = !container.isShooterMode
-                container.setShooterMode(newMode)
-                container.saveData()
-                isShooterModeActive = newMode
-                if (newMode && !areControlsVisible) {
-                    val manager = PluviaApp.inputControlsManager
-                    val profiles = manager?.getProfiles(false) ?: listOf()
-                    val winHandler = xServerView?.getxServer()?.winHandler
-                    if (profiles.isNotEmpty() && winHandler != null) {
-                        val profileId = container.getExtra("profileId", "0").toIntOrNull() ?: 0
-                        val targetProfile = if (profileId != 0) {
-                            manager?.getProfile(profileId)
-                        } else {
-                            null
-                        } ?: manager?.getProfile(0) ?: profiles.getOrNull(2) ?: profiles.first()
-                        showInputControls(targetProfile, winHandler, container)
-                        areControlsVisible = true
-                    }
-                }
-                PluviaApp.inputControlsView?.setContainerShooterMode(newMode)
-                PluviaApp.inputControlsView?.setShooterModeConfig(currentShooterConfig)
                 false
             }
 
@@ -2512,10 +2481,6 @@ fun XServerScreen(
                 // Set overlay opacity from preferences if needed
                 val opacity = PrefManager.getFloat("controls_opacity", InputControlsView.DEFAULT_OVERLAY_OPACITY)
                 setOverlayOpacity(opacity)
-
-                // Set container-level shooter mode
-                setContainerShooterMode(container.isShooterMode)
-                setShooterModeConfig(currentShooterConfig)
             }
             PluviaApp.inputControlsView = icView
 
@@ -2853,12 +2818,9 @@ fun XServerScreen(
             hasPhysicalController = hasPhysicalController,
             isTouchscreenModeActive = isTouchscreenModeActive,
             onTouchGestureSettingsClick = { showTouchGestureDialog = true },
-            isShooterModeActive = isShooterModeActive,
-            onShooterModeSettingsClick = { showShooterModeDialog = true },
             activeToggleIds = buildSet {
                 if (areControlsVisible) add(QuickMenuAction.INPUT_CONTROLS)
                 if (isTouchscreenModeActive) add(QuickMenuAction.TOUCHSCREEN_MODE)
-                if (isShooterModeActive) add(QuickMenuAction.SHOOTER_MODE)
                 if (isDisableMouseInput) add(QuickMenuAction.DISABLE_MOUSE)
             },
             // LSFG hot-reload (tab only visible when enabled in container settings)
@@ -2929,24 +2891,6 @@ fun XServerScreen(
                 PluviaApp.touchpadView?.setGestureConfig(newConfig)
                 applyMouseCursorVisibility()
                 showTouchGestureDialog = false
-            },
-        )
-    }
-
-    if (showShooterModeDialog) {
-        app.gamenative.ui.component.dialog.ShooterModeSettingsDialog(
-            shooterConfig = currentShooterConfig,
-            defaultJoystickOpacity = PrefManager.getFloat(
-                "controls_opacity",
-                InputControlsView.DEFAULT_OVERLAY_OPACITY,
-            ),
-            onDismiss = { showShooterModeDialog = false },
-            onSave = { newConfig ->
-                currentShooterConfig = newConfig
-                container.setShooterConfig(newConfig.toJson())
-                container.saveData()
-                PluviaApp.inputControlsView?.setShooterModeConfig(newConfig)
-                showShooterModeDialog = false
             },
         )
     }
@@ -3204,8 +3148,6 @@ private fun showInputControls(profile: ControlsProfile, winHandler: WinHandler, 
     PluviaApp.radialMenuCoordinator?.setProfile(profile)
 
     PluviaApp.inputControlsView?.let { icView ->
-        icView.setContainerShooterMode(container.isShooterMode)
-        icView.setShooterModeConfigJson(container.getShooterConfig())
         // Check if we need to load/reload elements with valid dimensions
         if (!profile.isElementsLoaded || icView.width == 0 || icView.height == 0) {
             if (icView.width == 0 || icView.height == 0) {

@@ -262,9 +262,6 @@
     <string name="show_controller_debug_menu">顯示控制器除錯選單</string>
     <string name="disable_mouse_input">停用滑鼠輸入</string>
     <string name="touchscreen_mode">觸屏模式</string>
-    <string name="shooter_mode_toggle">射擊模式</string>
-    <string name="shooter_mode_on">啟用滑鼠</string>
-    <string name="shooter_mode_off">啟用搖桿</string>
 
     <!-- Gesture Settings Dialog -->
     <string name="gesture_settings_title">觸控手勢設定</string>
@@ -330,22 +327,6 @@
     <string name="gesture_show_debug_overlay_subtitle">在頂部中央顯示臨時手勢標籤</string>
     <string name="gesture_show_cursor_touchscreen_mode">在觸屏模式下顯示游標</string>
     <string name="gesture_show_cursor_touchscreen_mode_subtitle">觸屏手勢啟用時保持滑鼠游標可見</string>
-
-    <!-- Shooter Mode -->
-    <string name="shooter_mode_settings">動態搖桿設定</string>
-    <string name="movement_type">移動類型</string>
-    <string name="movement_type_subtitle">左側移動的搖桿輸出</string>
-    <string name="look_sensitivity">視角靈敏度</string>
-    <string name="look_sensitivity_subtitle">滑鼠視角靈敏度倍數</string>
-    <string name="joystick_size">搖桿大小</string>
-    <string name="joystick_size_subtitle">動態搖桿大小倍數</string>
-    <string name="movement_wasd">WASD</string>
-    <string name="movement_arrow_keys">方向鍵</string>
-    <string name="movement_gamepad_left_stick">手把左搖桿</string>
-    <string name="look_type">視角類型</string>
-    <string name="look_type_subtitle">射擊模式下右側行為</string>
-    <string name="look_type_mouse">滑鼠</string>
-    <string name="look_type_gamepad_right_stick">手把右搖桿</string>
 
     <string name="range_button_settings">範圍按鈕設定</string>
     <string name="range_type">按鍵範圍</string>
@@ -538,69 +519,6 @@
     <!-- Frontend Sync Settings -->
     <string name="transcoder">轉碼器</string>
 
-    <!-- Shooter Mode Improvements -->
-    <string name="shooter_mode_settings_title">射擊模式設定</string>
-    <string name="reset_shooter_settings">重設射擊模式設定</string>
-    <string name="shooter_section_input">輸入</string>
-    <string name="shooter_section_runtime">遊戲內控制</string>
-    <string name="shooter_section_mouse_look">滑鼠視角</string>
-    <string name="shooter_section_joysticks">搖桿</string>
-    <string name="shooter_section_movement_joystick">移動搖桿</string>
-    <string name="shooter_section_right_joystick">右搖桿視角</string>
-    <string name="shooter_section_movement">移動</string>
-    <string name="look_sensitivity_x">水平靈敏度</string>
-    <string name="look_sensitivity_x_subtitle">右側水平滑鼠視角倍率</string>
-    <string name="look_sensitivity_y">垂直靈敏度</string>
-    <string name="look_sensitivity_y_subtitle">右側垂直滑鼠視角倍率</string>
-    <string name="invert_look_y">反轉垂直視角</string>
-    <string name="invert_look_y_subtitle">反轉滑鼠視角的上下移動</string>
-    <string name="look_smoothing">視角平滑</string>
-    <string name="look_smoothing_subtitle">在觸控取樣之間平滑視角移動</string>
-    <string name="look_deadzone">視角死區</string>
-    <string name="look_deadzone_subtitle">忽略右側細微視角移動</string>
-    <string name="mouse_look_acceleration">滑鼠視角加速</string>
-    <string name="mouse_look_acceleration_subtitle">觸控移動越快，滑鼠視角速度越高</string>
-    <string name="mouse_acceleration_strength">加速強度</string>
-    <string name="mouse_acceleration_strength_subtitle">較快拖曳增加額外滑鼠速度的速度</string>
-    <string name="mouse_acceleration_max">最大加速</string>
-    <string name="mouse_acceleration_max_subtitle">快速滑鼠視角拖曳時套用的最高倍率</string>
-    <string name="win32_relative_mouse_input">相對滑鼠輸入</string>
-    <string name="win32_relative_mouse_input_subtitle">將移動以相對滑鼠輸入直接傳送至 Wine。若滑鼠在遊戲中無法運作，請嘗試啟用此選項。</string>
-    <string name="joystick_opacity">搖桿不透明度</string>
-    <string name="joystick_opacity_subtitle">動態搖桿圓環和拇指點的不透明度</string>
-    <string name="show_shooter_runtime_toggle">顯示遊戲內按鈕</string>
-    <string name="show_shooter_runtime_toggle_subtitle">射擊模式啟用時顯示啟用滑鼠 / 啟用搖桿按鈕</string>
-    <string name="movement_joystick_size">移動搖桿大小</string>
-    <string name="movement_joystick_size_subtitle">左側動態搖桿的大小倍率</string>
-    <string name="movement_joystick_deadzone">移動死區</string>
-    <string name="movement_joystick_deadzone_subtitle">忽略左側移動搖桿的小輸入</string>
-    <string name="movement_stick_sensitivity">移動搖桿靈敏度</string>
-    <string name="movement_stick_sensitivity_subtitle">變更虛擬左搖桿達到最大輸出的速度</string>
-    <string name="movement_joystick_behavior">移動搖桿行為</string>
-    <string name="movement_joystick_behavior_subtitle">長時間拖曳時左側搖桿中心的行為</string>
-    <string name="look_joystick_size">右搖桿視角大小</string>
-    <string name="look_joystick_size_subtitle">視角類型輸出遊戲手把右搖桿時的大小倍率</string>
-    <string name="look_joystick_deadzone">右搖桿死區</string>
-    <string name="look_joystick_deadzone_subtitle">忽略遊戲手把右搖桿的細微視角輸入</string>
-    <string name="look_stick_sensitivity">右搖桿靈敏度</string>
-    <string name="look_stick_sensitivity_subtitle">變更虛擬右搖桿達到最大輸出的速度</string>
-    <string name="look_joystick_behavior">右搖桿行為</string>
-    <string name="look_joystick_behavior_subtitle">視角類型為遊戲手把右搖桿時右側搖桿中心的行為</string>
-    <string name="shooter_movement_zone_width">移動區域寬度</string>
-    <string name="shooter_movement_zone_width_subtitle">為左側移動觸控保留的螢幕寬度</string>
-    <string name="button_drag_look">按鈕拖曳視角</string>
-    <string name="button_drag_look_subtitle">允許從螢幕按鈕拖曳來瞄準或移動</string>
-    <string name="button_drag_threshold">按鈕拖曳閾值 (px)</string>
-    <string name="joystick_behavior">搖桿行為</string>
-    <string name="joystick_behavior_anchored">固定</string>
-    <string name="joystick_behavior_floating">浮動</string>
-    <string name="outer_ring_sprint">外環衝刺</string>
-    <string name="outer_ring_sprint_subtitle">移動搖桿接近邊緣時使用衝刺輸入</string>
-    <string name="outer_ring_sprint_threshold">衝刺閾值</string>
-    <string name="outer_ring_sprint_threshold_subtitle">啟用衝刺所需的搖桿距離</string>
-    <string name="outer_ring_sprint_press_mode">點按衝刺綁定</string>
-    <string name="outer_ring_sprint_press_mode_subtitle">進入衝刺環時點按一次衝刺輸入，而不是按住</string>
-    <string name="sprint_binding">衝刺綁定</string>
     <string name="gesture_header_gamepad">遊戲手把</string>
     <string name="control_appearance">控制項外觀</string>
     <string name="button_color">控制項顏色</string>

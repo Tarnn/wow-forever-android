@@ -38,7 +38,7 @@ public class ControlElement {
     public static final float DEFAULT_BUTTON_STROKE_SCALE = 1.0f;
     public static final boolean DEFAULT_LOOK_THROUGH = false;
     public enum Type {
-        BUTTON, D_PAD, RANGE_BUTTON, STICK, TRACKPAD, SHOOTER_MODE;
+        BUTTON, D_PAD, RANGE_BUTTON, STICK, TRACKPAD;
 
         public static String[] names() {
             Type[] types = values();
@@ -98,19 +98,13 @@ public class ControlElement {
     private RangeScroller scroller;
     private CubicBezierInterpolator interpolator;
     private Object touchTime;
-    private String shooterMovementType = "wasd";
-    private String shooterLookType = "mouse";
-    private float shooterLookSensitivity = 1.0f;
-    private float shooterJoystickSize = 1.0f;
     private int buttonColor = DEFAULT_BUTTON_COLOR;
     private int buttonActiveColor = DEFAULT_BUTTON_ACTIVE_COLOR;
     private boolean buttonActiveColorCustom = false;
     private float buttonOpacity = INHERIT_BUTTON_OPACITY;
     private float buttonStrokeScale = DEFAULT_BUTTON_STROKE_SCALE;
-    // Null is reserved for buttons loaded from profiles that predate general
-    // look-through. Those buttons retain their legacy shooter-only setting.
+    // Null is reserved for buttons loaded from profiles that predate the look-through setting.
     private Boolean lookThrough = DEFAULT_LOOK_THROUGH;
-    private boolean shooterLookThrough = true;
 
     public ControlElement(InputControlsView inputControlsView) {
         this.inputControlsView = inputControlsView;
@@ -148,17 +142,9 @@ public class ControlElement {
         else if (type == Type.RANGE_BUTTON) {
             scroller = new RangeScroller(inputControlsView, this);
         }
-        else if (type == Type.SHOOTER_MODE) {
-            shape = Shape.CIRCLE;
-            iconId = 7;
-            shooterMovementType = "wasd";
-            shooterLookType = "mouse";
-            shooterLookSensitivity = 1.0f;
-            shooterJoystickSize = 1.0f;
-        }
 
         text = "";
-        if (type != Type.SHOOTER_MODE) iconId = 0;
+        iconId = 0;
         range = null;
         boundingBoxNeedsUpdate = true;
     }
@@ -339,38 +325,6 @@ public class ControlElement {
         return Binding.NONE;
     }
 
-    public String getShooterMovementType() {
-        return shooterMovementType;
-    }
-
-    public void setShooterMovementType(String shooterMovementType) {
-        this.shooterMovementType = shooterMovementType != null ? shooterMovementType : "wasd";
-    }
-
-    public String getShooterLookType() {
-        return shooterLookType;
-    }
-
-    public void setShooterLookType(String shooterLookType) {
-        this.shooterLookType = shooterLookType != null ? shooterLookType : "mouse";
-    }
-
-    public float getShooterLookSensitivity() {
-        return shooterLookSensitivity;
-    }
-
-    public void setShooterLookSensitivity(float shooterLookSensitivity) {
-        this.shooterLookSensitivity = shooterLookSensitivity;
-    }
-
-    public float getShooterJoystickSize() {
-        return shooterJoystickSize;
-    }
-
-    public void setShooterJoystickSize(float shooterJoystickSize) {
-        this.shooterJoystickSize = shooterJoystickSize;
-    }
-
     public int getButtonColor() {
         return buttonColor;
     }
@@ -417,28 +371,12 @@ public class ControlElement {
         this.buttonStrokeScale = Mathf.clamp(buttonStrokeScale, 0.5f, 2.0f);
     }
 
-    public boolean isLookThrough() {
-        return Boolean.TRUE.equals(lookThrough) && !isRadialMenuButton();
-    }
-
     public Boolean getLookThroughSetting() {
         return lookThrough;
     }
 
     public void setLookThroughSetting(Boolean lookThrough) {
         this.lookThrough = lookThrough;
-    }
-
-    public boolean isShooterLookThrough() {
-        return !isRadialMenuButton() && (lookThrough != null ? lookThrough : shooterLookThrough);
-    }
-
-    public void setShooterLookThrough(boolean shooterLookThrough) {
-        this.shooterLookThrough = shooterLookThrough;
-    }
-
-    public boolean getShooterLookThroughSetting() {
-        return shooterLookThrough;
     }
 
     public void copyButtonAppearanceFrom(ControlElement element) {
@@ -448,7 +386,6 @@ public class ControlElement {
         buttonOpacity = element.buttonOpacity;
         buttonStrokeScale = element.buttonStrokeScale;
         lookThrough = element.lookThrough;
-        shooterLookThrough = element.shooterLookThrough;
     }
 
     public float getEffectiveButtonOpacity(float fallbackOpacity) {
@@ -575,11 +512,6 @@ public class ControlElement {
                     halfWidth = halfHeight;
                     halfHeight = tmp;
                 }
-                break;
-            }
-            case SHOOTER_MODE: {
-                halfWidth = snappingSize * 3;
-                halfHeight = snappingSize * 3;
                 break;
             }
         }
@@ -1093,36 +1025,6 @@ public class ControlElement {
                 canvas.drawRoundRect(boundingBox.left + offset, boundingBox.top + offset, boundingBox.right - offset, boundingBox.bottom - offset, radius, radius, paint);
                 break;
             }
-            case SHOOTER_MODE: {
-                float cx = boundingBox.centerX();
-                float cy = boundingBox.centerY();
-                float halfW = boundingBox.width() * 0.5f;
-
-                if (selected) {
-                    paint.setStyle(Paint.Style.FILL);
-                    paint.setColor(ColorUtils.setAlphaComponent(primaryColor, Math.min(80, primaryColor >>> 24)));
-                    canvas.drawCircle(cx, cy, halfW, paint);
-                }
-
-                // Draw outline
-                paint.setStyle(Paint.Style.STROKE);
-                paint.setColor(primaryColor);
-                paint.setStrokeWidth(strokeWidth);
-                canvas.drawCircle(cx, cy, halfW, paint);
-
-                // Draw icon or fallback text
-                if (iconId > 0) {
-                    drawIcon(canvas, cx, cy, boundingBox.width(), boundingBox.height(), iconId, contentColor);
-                } else {
-                    String displayText = (text != null && !text.isEmpty()) ? text : "DJ";
-                    paint.setTextSize(Math.min(getTextSizeForWidth(paint, displayText, boundingBox.width() - strokeWidth * 2), snappingSize * 2 * scale));
-                    paint.setTextAlign(Paint.Align.CENTER);
-                    paint.setStyle(Paint.Style.FILL);
-                    paint.setColor(contentColor);
-                    canvas.drawText(displayText, cx, (cy - ((paint.descent() + paint.ascent()) * 0.5f)), paint);
-                }
-                break;
-            }
         }
     }
 
@@ -1162,19 +1064,11 @@ public class ControlElement {
                 if (scrollLocked) elementJSONObject.put("scrollLocked", true);
             }
 
-            if (type == Type.SHOOTER_MODE) {
-                elementJSONObject.put("shooterMovementType", shooterMovementType);
-                elementJSONObject.put("shooterLookType", shooterLookType);
-                elementJSONObject.put("shooterLookSensitivity", (double) shooterLookSensitivity);
-                elementJSONObject.put("shooterJoystickSize", (double) shooterJoystickSize);
-            }
-
             if (buttonColor != DEFAULT_BUTTON_COLOR) elementJSONObject.put("buttonColor", formatRgbColor(buttonColor));
             if (buttonActiveColorCustom || buttonActiveColor != DEFAULT_BUTTON_ACTIVE_COLOR) elementJSONObject.put("buttonActiveColor", formatRgbColor(buttonActiveColor));
             if (buttonOpacity >= 0) elementJSONObject.put("buttonOpacity", (double)buttonOpacity);
             if (buttonStrokeScale != DEFAULT_BUTTON_STROKE_SCALE) elementJSONObject.put("buttonStrokeScale", (double)buttonStrokeScale);
             if (type == Type.BUTTON && lookThrough != null) elementJSONObject.put("lookThrough", lookThrough);
-            if (type == Type.BUTTON && !shooterLookThrough) elementJSONObject.put("shooterLookThrough", false);
 
             return elementJSONObject;
         }
@@ -1278,10 +1172,6 @@ public class ControlElement {
                 inputControlsView.invalidate();
                 return true;
             }
-            else if (type == Type.SHOOTER_MODE) {
-                // Toggle handled on touch up
-                return true;
-            }
             else if (type == Type.RANGE_BUTTON) {
                 scroller.handleTouchDown(x, y);
                 return true;
@@ -1303,7 +1193,7 @@ public class ControlElement {
             return true;
         }
 
-        if (pointerId == currentPointerId && (type == Type.BUTTON || type == Type.SHOOTER_MODE)) {
+        if (pointerId == currentPointerId && type == Type.BUTTON) {
             return true;
         }
 
@@ -1528,11 +1418,6 @@ public class ControlElement {
                 }
 
                 if (currentPosition != null) currentPosition = null;
-            }
-            else if (type == Type.SHOOTER_MODE) {
-                selected = !selected;
-                inputControlsView.setShooterModeActive(selected);
-                inputControlsView.invalidate();
             }
             currentPointerId = -1;
             inputControlsView.invalidate();

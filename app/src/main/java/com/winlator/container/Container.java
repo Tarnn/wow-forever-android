@@ -138,12 +138,8 @@ public class Container {
     private boolean disableMouseInput = false;
     // Touchscreen mode (defaults on for XR builds)
     private boolean touchscreenMode = app.gamenative.BuildConfig.XR_BUILD;
-    // Shooter mode
-    private boolean shooterMode = true;
     // Serialised JSON gesture configuration (used when touchscreenMode is true)
     private String gestureConfig = "";
-    // Serialised JSON shooter mode configuration (used when shooterMode is true)
-    private String shooterConfig = "";
     // External display input handling
     private String externalDisplayMode = DEFAULT_EXTERNAL_DISPLAY_MODE;
     // Swap game/input between internal and external displays
@@ -737,12 +733,8 @@ public class Container {
             data.put("disableLibredirect", disableLibredirect);
             data.put("disableMouseInput", disableMouseInput);
             data.put("touchscreenMode", touchscreenMode);
-            data.put("shooterMode", shooterMode);
             if (gestureConfig != null && !gestureConfig.isEmpty()) {
                 data.put("gestureConfig", gestureConfig);
-            }
-            if (shooterConfig != null && !shooterConfig.isEmpty()) {
-                data.put("shooterConfig", shooterConfig);
             }
             data.put("externalDisplayMode", externalDisplayMode);
             data.put("externalDisplaySwap", externalDisplaySwap);
@@ -934,14 +926,8 @@ public class Container {
                 case "touchscreenMode" :
                     setTouchscreenMode(data.getBoolean(key));
                     break;
-                case "shooterMode" :
-                    setShooterMode(data.getBoolean(key));
-                    break;
                 case "gestureConfig" :
                     setGestureConfig(data.optString(key, ""));
-                    break;
-                case "shooterConfig" :
-                    setShooterConfig(data.optString(key, ""));
                     break;
                 case "externalDisplayMode" :
                     setExternalDisplayMode(data.getString(key));
@@ -1118,15 +1104,6 @@ public class Container {
         this.touchscreenMode = touchscreenMode;
     }
 
-    // Shooter mode
-    public boolean isShooterMode() {
-        return shooterMode;
-    }
-
-    public void setShooterMode(boolean shooterMode) {
-        this.shooterMode = shooterMode;
-    }
-
     // Gesture configuration JSON
     public String getGestureConfig() {
         return gestureConfig != null ? gestureConfig : "";
@@ -1134,15 +1111,6 @@ public class Container {
 
     public void setGestureConfig(String gestureConfig) {
         this.gestureConfig = gestureConfig != null ? gestureConfig : "";
-    }
-
-    // Shooter mode configuration JSON
-    public String getShooterConfig() {
-        return shooterConfig != null ? shooterConfig : "";
-    }
-
-    public void setShooterConfig(String shooterConfig) {
-        this.shooterConfig = shooterConfig != null ? shooterConfig : "";
     }
 
     // External display mode

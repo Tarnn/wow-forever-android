@@ -43,11 +43,4 @@ private fun ControlElement.copyForView(view: InputControlsView) = ControlElement
     for (i in 0 until bindingCount) {
         newElement.setBindingComboAt(i, getBindingComboAt(i))
     }
-
-    if (type == ControlElement.Type.SHOOTER_MODE) {
-        newElement.shooterMovementType = shooterMovementType
-        newElement.shooterLookType = shooterLookType
-        newElement.shooterLookSensitivity = shooterLookSensitivity
-        newElement.shooterJoystickSize = shooterJoystickSize
-    }
 }
