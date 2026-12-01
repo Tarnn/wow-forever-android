@@ -491,8 +491,11 @@ public class InputControlsView extends View {
     }
 
     /**
-     * The PC interface's own buttons, in a row at the top centre: the Android keyboard, which would otherwise take a
-     * trip through the quick menu every time, and the keys worth a tap of their own (M is WoW's world map).
+     * The PC interface's own buttons, in a row at the top: the Android keyboard, which would otherwise take a trip
+     * through the quick menu every time, and the keys worth a tap of their own (M is WoW's world map).
+     *
+     * The row is split around the centre, which stays clear. RestedXP Guides puts its arrow at the top centre until
+     * the player moves it, and under a button it is hard to see and can't be dragged away: the button takes the touch.
      */
     private static final Binding[] PC_BUTTONS = {Binding.SHOW_KEYBOARD, Binding.KEY_M};
     private static final int[] PC_BUTTON_LABELS = {app.gamenative.R.string.keyboard, app.gamenative.R.string.pc_interface_map};
@@ -500,7 +503,13 @@ public class InputControlsView extends View {
     private android.graphics.RectF getPcButtonRect(int index) {
         float width = snappingSize * 9;
         float gap = snappingSize;
-        float left = getWidth() / 2f - (PC_BUTTONS.length * width + (PC_BUTTONS.length - 1) * gap) / 2f + index * (width + gap);
+        // Room for the arrow and the two lines of text under it.
+        float centreGap = snappingSize * 16;
+        int leftCount = PC_BUTTONS.length / 2;
+        float centre = getWidth() / 2f;
+        float left = index < leftCount
+            ? centre - centreGap / 2f - (leftCount - index) * width - (leftCount - index - 1) * gap
+            : centre + centreGap / 2f + (index - leftCount) * (width + gap);
         return new android.graphics.RectF(left, snappingSize * 0.5f, left + width, snappingSize * 4.5f);
     }
 
