@@ -1,50 +1,63 @@
 # WoW Forever for Galaxy Z Fold
 
-Play **World of Warcraft: Forever** on a Samsung Galaxy Z Fold as a normal Android app. Tap the icon on the cover screen, unfold, and play on the big screen with the interface you know from a PC: your own action bars, bags and keybinds, worked by touch.
+**World of Warcraft: Forever on a Samsung Galaxy Z Fold, played by touch on the same interface as on a PC.** Your own action bars, bags and key bindings, two on-screen sticks for moving and looking, and the rest of the screen is the mouse.
 
 ![WoW Forever on a Galaxy Z Fold 7: the standard interface, two on-screen sticks, and the Keyboard and Map buttons](screenshots/gameplay.jpg)
 
-This fork is built for the Fold's two screens and thin body:
-- you play on WoW's standard interface by touch, with two sticks for moving and looking;
-- the game is shaped for the screen you play on;
-- it restarts to fit when you fold or unfold;
-- it can sit above the fold in tabletop mode;
-- it backs off before the phone overheats.
-
-The game itself is Blizzard's own **Windows ARM64** client, running natively on the phone's CPU. Wine translates the Windows calls, and DXVK plus a patched Turnip Vulkan driver render it on the Adreno GPU. Nothing is emulated as x86.
+The game is Blizzard's own **Windows ARM64** client, running on the phone itself. Wine translates the Windows calls, and DXVK plus a patched Turnip Vulkan driver render it on the Adreno GPU. Nothing is emulated as x86 and nothing is streamed, so it plays wherever you have a connection good enough for WoW.
 
 > **This fork is only for Galaxy Z Fold phones.** It's maintained separately from [jaredgei/wow-forever-android](https://github.com/jaredgei/wow-forever-android), which supports handhelds such as the AYN Thor and Retroid Pocket 6, and it won't be merged back. On a handheld, use the original.
 
 > Unofficial community project. Not affiliated with or endorsed by Blizzard Entertainment. You need your own Battle.net account with WoW Forever access. This repo and its releases contain **no** Blizzard game files. See [`SECURITY_AUDIT.md`](SECURITY_AUDIT.md) for the audit of this codebase.
 
+## Quick start
+
+1. Install `WoW-Forever.apk` from the [latest release](https://github.com/Tarnn/wow-forever-android-fold/releases/latest), or [build it](#building-from-source).
+2. Open the app with the phone unfolded, allow **All files access**, and tap **Download & Install**. That's about 250 MB; the rest of the game streams in as you play.
+3. Set up your [sign-in](#signing-in) and press **Play**.
+4. In the game: tap to click, hold to right-click, pinch to zoom, and use the two sticks to move and look. [Playing by touch](#playing-by-touch) has the rest.
+
+## Contents
+
+- [What you get](#what-you-get)
+- [Supported phones](#supported-phones)
+- [Installation](#installation)
+- [Playing on a Fold](#playing-on-a-fold): touch controls, Fit, Restart to fit, tabletop mode, signing in
+- [The setup screen](#the-setup-screen)
+- [Heat, battery and smoothness](#heat-battery-and-smoothness)
+- [Updating the game](#updating-the-game), and what a patch can break
+- [Troubleshooting](#troubleshooting)
+- [Building from source](#building-from-source)
+- [Credits and how it works](#credits-and-how-it-works)
+
 ---
 
-## What this fork does on a Fold
+## What you get
+
+**The PC interface, by touch**
+- **Your own UI:** WoW runs on its standard keyboard-and-mouse interface, so the action bars, micro menu, bags and key bindings are the ones you know. The app doesn't change your bindings.
+- **Touch is the mouse:** a tap clicks where it lands, a long press right-clicks there, and a pinch zooms.
+- **Two sticks and nothing else in the way:** the left stick moves, the right stick looks. Tap the right stick to jump and the left stick to toggle auto-run.
+- **Keyboard and Map buttons:** always on screen, at the top.
+- **Room for a PC layout:** on the near-square inner screen the game window is rendered larger than the 3D world and WoW's UI gets a smaller scale, so the bars, bags and chat of a layout made on a monitor don't sit on top of each other.
 
 **The two screens**
 - **Fit:** the game is shaped for the unfolded screen by default, even when you start it from the cover screen, so you can launch folded and unfold to play. You can also shape it for the cover screen, tabletop, or a 16:9 monitor.
 - **Restart to fit:** the game can't change shape while it runs. After you fold or unfold, one tap restarts it shaped for the screen you're on, and you log straight back in.
-- **Tabletop mode:** half-fold the phone like a small laptop and the game moves above the fold, leaving the bottom half to the on-screen controls.
-- **Room for a PC layout on the inner screen:** WoW's UI is cramped on the near-square inner screen, so it gets a smaller scale there and a larger game window (Sharp UI), which keeps the bars, bags and chat of a layout made on a monitor from sitting on top of each other. A scale you pick yourself always wins.
-- **Launcher:** it keeps a readable width on the wide inner screen.
+- **Tabletop mode:** half-fold the phone like a small laptop and the game moves above the fold, leaving the bottom half to the sticks.
 
 **Heat, battery and smoothness**
 - **Heat guard:** steps the frame rate down 60 → 45 → 30 as the phone heats up, before Samsung's throttling turns it into stutter, and back up as it cools.
 - **In the background:** the game drops to 10 FPS while you're in another app (to read an authenticator code, say) and stays connected.
 - **Game Booster and game modes:** One UI can recognise the app as a game, which unlocks the Game Booster panel. Tap **Enable Game Booster** on the launcher once, or update the app in-app. Android's battery game mode caps the game at 30 FPS.
 - **Display and Wi-Fi:** low frame caps let the 120 Hz screen drop its refresh rate, and Wi-Fi is kept out of power-save while you play, for fewer lag spikes.
-- **Battery saver and Sharp UI:** Battery saver is a one-tap low-power preset. Sharp UI, on by default, renders text and the UI at a higher resolution than the 3D world.
-
-**Controls**
-- **The standard interface, by touch:** WoW runs on its keyboard-and-mouse interface, so your action bars, micro menu and bags are the ones you know. A tap clicks where it lands, and a long press right-clicks there.
-- **Two sticks and nothing else in the way:** the left stick moves, the right stick looks. Tap the right stick to jump and the left stick to toggle auto-run.
-- **Keyboard and Map buttons:** always on screen, at the top.
-- **Bluetooth controllers:** they survive reconnects and respond with less latency.
-- **Blizzard's input rules:** the inherited "Sequence" binding mode, which fires several keys from one press, is hidden.
+- **Battery saver:** a one-tap low-power preset.
 
 **Add-ons and upkeep**
+- **Game updates:** the launcher finds Blizzard's patches and installs them with one tap, without a computer.
 - **Recommended add-ons:** one-tap installs and updates of Questie and RestedXP Guides, from their official releases with checksums verified.
 - **Settings and storage:** back up and restore your WoW settings, use Blizzard's Reset UI, and see the game's storage use and clean it up.
+- **Bluetooth controllers:** they survive reconnects and respond with less latency. The sticks on screen hide while one is connected.
 
 **Security**
 - **Updates:** the updater only installs this repository's releases, signed with your installed app's key.
@@ -227,13 +240,13 @@ Lay the phone flat and the game fills the screen again.
   - The game logs straight into that region.
   - It's also installed and updated to that region's build, which can differ right after a patch.
   - New installs guess from the phone's country.
-- **Resolution:** the pixel budget: 720p, 900p or 1080p. It's reshaped for **Fit**.
+- **Resolution:** the pixel budget the 3D world is rendered at: 720p, 900p or 1080p. It's reshaped for **Fit**.
   - A Fold 7 defaults to 720p, which runs much smoother on the Adreno 8xx driver.
   - A Fold 6 defaults to 900p, and a Fold 5 to 1080p.
-- **UI scale:** on the near-square inner screen the launcher sets WoW's UI scale to 0.64, the smallest WoW's own slider goes. Together with Sharp UI's larger window, that gives the interface about the width it has on a 16:9 monitor, so the action bars, micro menu, bags and chat of a layout made on a PC don't overlap. On wider screens it leaves the scale to WoW. Once you pick your own scale in-game, the launcher leaves it alone.
+  - **The game window is one size larger** than that (720p to 900p, 900p to 1080p), and FSR upscales the 3D world into it. Text and the UI are drawn sharper, and the interface has more room. This isn't a setting. On Adreno 8xx the window never goes above 900p, since the bundled driver is known to crash at 1080p, so at 900p there the window is 900p too.
+- **UI scale:** on the near-square inner screen the launcher sets WoW's UI scale to 0.64, the smallest WoW's own slider goes. In the larger window that gives the interface about the width it has on a 16:9 monitor, so the action bars, micro menu, bags and chat of a layout made on a PC don't overlap. On wider screens it leaves the scale to WoW. Once you pick your own scale in-game, the launcher leaves it alone.
 - **More options:** these apply at the next launch.
   - **Heat guard** (on by default): see [Heat, battery and smoothness](#heat-battery-and-smoothness).
-  - **Sharp UI** (on by default): sizes the game window from the next larger resolution (720p to 900p, 900p to 1080p), for sharper text and UI and more room for the interface. The 3D world still renders at your **Resolution**, and FSR upscales it. It costs a little more GPU time. On Adreno 8xx it never goes above 900p, since the bundled driver is known to crash at 1080p. With it off, the inner screen's window may be too small for WoW to take the launcher's UI scale, and a PC layout's bars and bags can overlap.
   - **Battery saver** (off by default): caps the game at 30 FPS and mixes 32 sound channels at 48 kHz. Turning it off puts back WoW's defaults, unless you've changed those settings in-game since.
   - **Tabletop:** see [Tabletop mode](#tabletop-mode).
 - **Add-on:** install an add-on from a `.zip` you've downloaded. It goes into `_forever_/Interface/AddOns`, replacing any older copy. If the zip turns out to be bad, the copy you already have stays as it was.
@@ -309,7 +322,7 @@ The app's own updater offers new releases of this fork on the setup screen.
 | :--- | :--- |
 | Tapping the left stick doesn't start auto-run | The tap presses `\`. Bind **Toggle Autorun** to `\` in WoW's key bindings. |
 | A long press doesn't loot or skin | Keep your finger still until the click lands, about a third of a second. Moving it turns the press into a camera drag. |
-| Action bars, bags or chat overlap on the inner screen | Keep **Sharp UI** on under **More options**, and let the launcher set the UI scale: reset WoW's own UI scale slider if you've moved it. |
+| Action bars, bags or chat overlap on the inner screen | Let the launcher set the UI scale: reset WoW's own UI scale slider if you've moved it. If **Resolution** is 900p on a Fold 7, go back to 720p: the game window can't be larger than 900p there, so the interface gets less room. |
 | Black bars after folding or unfolding | Tap **Restart to fit**, or set **Fit** to the screen you play on. |
 | The game doesn't continue on the cover screen | Allow WoW Forever under **Settings → Display → Continue apps on cover screen**. |
 | Tabletop mode doesn't kick in | Turn on auto-rotate. Turn the unfolded phone so the fold runs across the screen, and half-fold it. |
@@ -341,107 +354,9 @@ Release builds are signed with `app/keystores/keystore.properties` when it exist
 - The Adreno 8xx driver comes from [arusiasotto/wow-forever-a840](https://github.com/arusiasotto/wow-forever-a840).
 - If you already have them, pass a folder instead: `tools/fetch_components.sh /path/to/components`.
 
-### Publishing a release (maintainers)
+### Publishing a release
 
-There are two ways to build a release. Both publish one file, `WoW-Forever.apk`, signed with the same release key.
-- **On GitHub:** the **Release** workflow (`.github/workflows/release.yml`) builds, signs and publishes. It needs GitHub Actions and the key stored as repository secrets.
-- **Without GitHub Actions:** `tools/release_local.sh` runs the same build on a computer, and you publish the APK by hand. The key can stay on your own computer. See [Releasing without GitHub Actions](#releasing-without-github-actions).
-
-Before installing, the in-app updater checks this repository's latest release, then verifies the downloaded APK's package name, SHA-256 and signing certificate. Keep the release key: it signs every future update.
-
-**One-time setup, on your own computer.** The key and its passwords never go in the repo, an issue, a chat or a commit.
-
-1. Install a JDK, which provides `keytool`, and create the release key:
-
-   ```bash
-   keytool -genkeypair -v -storetype JKS -keystore wowforever-release.jks -alias wowforever \
-       -keyalg RSA -keysize 4096 -validity 10000
-   ```
-
-   - `-storetype JKS` matters: a modern JDK otherwise makes a PKCS12 store, which ignores a separate key password.
-   - Use long, randomly generated, letters-and-digits-only passwords for the store and the key. The workflow writes them into a Java properties file, which changes characters such as `\`.
-   - Fill in the name fields however you like. They're printed in the certificate but aren't secret.
-   - `keytool` may warn that JKS is a proprietary format. That's expected.
-2. Base64-encode the keystore for GitHub. Skip this step and the next if you release without GitHub Actions. On macOS, `base64 -i wowforever-release.jks | pbcopy` copies it to the clipboard; on Linux, run `base64 -w0 wowforever-release.jks`.
-3. On GitHub, open the repo's **Settings → Secrets and variables → Actions** and add four repository secrets:
-
-   | Secret | Value |
-   | :--- | :--- |
-   | `RELEASE_KEYSTORE_BASE64` | the base64 text from step 2 |
-   | `RELEASE_STORE_PASSWORD` | the store password |
-   | `RELEASE_KEY_ALIAS` | `wowforever` (the `-alias` above) |
-   | `RELEASE_KEY_PASSWORD` | the key password |
-
-4. Back up `wowforever-release.jks` and both passwords somewhere safe, such as a password manager. Losing them means no one can ever update their install again. Everyone would have to uninstall, which also forgets their saved login.
-5. If the **Actions** tab asks, enable workflows for this repository.
-
-**Each release, on GitHub:**
-
-1. Set `versionCode` (one higher) and `versionName` in `app/build.gradle.kts`, and merge to `main`.
-2. Open **Actions → Release → Run workflow** and fill in:
-   - **branch:** `main`
-   - **tag:** `v` plus the versionName, e.g. `v2.5.0`. The workflow checks they match.
-   - **title:** optional.
-   - **notes:** Markdown; the app shows them in its update dialog.
-3. Leave **Pre-release** ticked until you've tested the APK on your Fold. The in-app updater and the README's latest-release link skip pre-releases.
-   - Once testing passes, edit the existing release on GitHub: clear **Pre-release** and set it as the latest release.
-   - From a checkout of this repo the equivalent is `gh release edit v2.5.0 --prerelease=false --latest`, with your tag.
-   - Don't run the workflow again for the same tag: publishing fails because the release already exists. Editing it also keeps the exact APK you tested.
-4. The workflow takes about 10 minutes:
-   - it fetches and checks the runtime components;
-   - it builds the browser-login helper from source;
-   - it builds and signs the APK, then confirms it isn't debug-signed;
-   - it deletes the key from the runner and attests the build's provenance;
-   - it publishes `WoW-Forever.apk`.
-
-**How the release workflow protects the signing key:**
-- It only runs when started by hand. Run it from `main`, and give write access to the repository only to maintainers you trust: anyone with write access can reach the signing secrets through Actions.
-- Its actions are pinned to commit SHAs, and it removes the signing files from the runner after the build.
-- GitHub tries to redact configured secrets from logs, but that's best effort. Keep secret values out of workflow output.
-- Keep the keystore outside the checkout. Git ignores new `*.jks` files and `app/keystores/` in ordinary staging, but that can be overridden.
-
-#### Releasing without GitHub Actions
-
-The build and the signing can happen on different machines, so the release key only ever needs to be on your own computer.
-
-1. **Build.** From a clean checkout of `main`, with `versionCode` and `versionName` already bumped:
-
-   ```bash
-   tools/release_local.sh --unsigned
-   ```
-
-   - It runs the workflow's build steps: it fetches and checks the runtime components, builds the browser-login helper from source, and builds the APK.
-   - The result is `build/release/WoW-Forever-unsigned.apk`. Android refuses to install an unsigned APK, so it's harmless until it's signed.
-   - It needs JDK 17, the Android SDK, `python3`, `zstd` and `curl`. The helper's compiler downloads by itself on x86-64 Linux; the script says what to install elsewhere.
-2. **Sign, on the computer that holds the key.** This needs only a JDK and `apksigner`, which is in the Android SDK's build-tools. Without Android Studio, download and unzip just the build-tools: [Windows](https://dl.google.com/android/repository/build-tools_r35_windows.zip), [macOS](https://dl.google.com/android/repository/build-tools_r35_macosx.zip) or [Linux](https://dl.google.com/android/repository/build-tools_r35_linux.zip). `apksigner.jar` is in the unzipped folder's `lib`.
-
-   ```bash
-   java -jar lib/apksigner.jar sign --ks wowforever-release.jks --ks-key-alias wowforever \
-       --out WoW-Forever.apk WoW-Forever-unsigned.apk
-   java -jar lib/apksigner.jar verify --print-certs WoW-Forever.apk
-   ```
-
-   - In Windows PowerShell or Command Prompt, write each command on one line, without the `\`.
-   - `apksigner` asks for the store and key passwords. Don't put them on the command line.
-   - `verify` prints the certificate that signed the APK. Its name fields should be the ones you gave `keytool`.
-3. **Publish.** On GitHub, open **Releases → Draft a new release**.
-   - **Tag:** `v` plus the versionName, e.g. `v2.5.0`, created on `main`.
-   - **File:** attach `WoW-Forever.apk` and nothing else. The updater installs the first `.apk` it finds, so never attach the unsigned one.
-   - **Notes:** Markdown; the app shows them in its update dialog.
-   - Tick **Set as a pre-release** until you've tested the APK on your Fold, then edit the release: clear it and set the release as latest.
-
-If the computer that holds the key also has the build tools, it can do both at once. Put the keystore at `app/keystores/release.jks`, and write `app/keystores/keystore.properties` with these four lines:
-
-```properties
-storeFile=keystores/release.jks
-storePassword=<the store password>
-keyAlias=wowforever
-keyPassword=<the key password>
-```
-
-Then `tools/release_local.sh`, without `--unsigned`, builds `build/release/WoW-Forever.apk` already signed, and refuses a debug-signed result. Git ignores everything in `app/keystores/`.
-
-A release built this way has no build-provenance attestation, which only the workflow can make. The updater's own checks don't depend on it.
+Building, signing and publishing `WoW-Forever.apk`, with or without GitHub Actions, is in [`RELEASING.md`](RELEASING.md).
 
 ---
 
@@ -468,7 +383,7 @@ Full third-party license details are in [`THIRD_PARTY_NOTICES`](THIRD_PARTY_NOTI
 
 ### What this fork changes from the original launcher
 
-Everything in [What this fork does on a Fold](#what-this-fork-does-on-a-fold). The biggest difference in play: the original runs WoW on its controller interface behind a full on-screen gamepad, and this fork runs it on the standard interface by touch, with two sticks.
+Everything in [What you get](#what-you-get). The biggest difference in play: the original runs WoW on its controller interface behind a full on-screen gamepad, and this fork runs it on the standard interface by touch, with two sticks.
 
 It also has fixes to the launch flow:
 - **First boot:** an app kill during first boot no longer blocks every later launch.
