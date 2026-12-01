@@ -149,6 +149,9 @@ public class InputControlsView extends View {
     private static final long STICK_TAP_KEY_HOLD_MS = 80;
     private final SparseArray<StickTap> stickTaps = new SparseArray<>();
 
+    // The pointers holding a stick. While there is one, touch moves are asked for as they arrive (see onTouchEvent).
+    private final SparseBooleanArray stickPointers = new SparseBooleanArray();
+
     /** A touch that went down on a stick and is still a tap: where and when it started. */
     private static final class StickTap {
         final ControlElement stick;
@@ -256,6 +259,9 @@ public class InputControlsView extends View {
         if (touchpadView != null) touchpadView.cancelTouchInput();
         touchpadPointers.clear();
         lookThroughPointerState.clear();
+        // A finger lifted after this must not count as a tap on a stick it no longer holds.
+        stickTaps.clear();
+        stickPointers.clear();
     }
 
     public void setOverlayOpacity(float overlayOpacity) {
@@ -1547,6 +1553,10 @@ public class InputControlsView extends View {
             if (touchscreenMode && lookThroughPointerState.isActive()) {
                 cancelTouchRouting();
             }
+            // While a stick is held, its moves reach the game as they arrive. Android otherwise hands touch moves over
+            // once per display frame, and at a low frame cap the display can be running at 30 Hz. Asked for on every
+            // event: the request lasts for the gesture, but isn't taken from a second finger's down.
+            if (stickPointers.size() > 0) requestUnbufferedDispatch(event);
 
             switch (actionMasked) {
                 case MotionEvent.ACTION_DOWN:
@@ -1578,6 +1588,8 @@ public class InputControlsView extends View {
                             handled = true;
                             if (element.getType() == ControlElement.Type.STICK) {
                                 stickTaps.put(pointerId, new StickTap(element, x, y, event.getEventTime()));
+                                stickPointers.put(pointerId, true);
+                                requestUnbufferedDispatch(event);
                             }
                             if (event.getToolType(actionIndex) == MotionEvent.TOOL_TYPE_FINGER
                                     && element.getType() == ControlElement.Type.BUTTON
@@ -1662,7 +1674,6 @@ public class InputControlsView extends View {
                 case MotionEvent.ACTION_POINTER_UP:
                 case MotionEvent.ACTION_CANCEL:
                     if (actionMasked == MotionEvent.ACTION_CANCEL) {
-                        stickTaps.clear();
                         cancelTouchRouting();
                         handled = true;
                         break;
@@ -1688,6 +1699,7 @@ public class InputControlsView extends View {
                     }
                     for (ControlElement element : profile.getElements()) if (element.handleTouchUp(pointerId)) handled = true;
                     // After the stick itself is released: a nudge on the left stick would otherwise cancel the auto-run.
+                    stickPointers.delete(pointerId);
                     StickTap stickTap = stickTaps.get(pointerId);
                     if (stickTap != null) {
                         stickTaps.remove(pointerId);
