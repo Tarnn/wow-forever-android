@@ -188,4 +188,46 @@ class LauncherCvarsTest {
         assertTrue(plan.edits.isEmpty())
         assertFalse(plan.written.containsKey("uiScale"))
     }
+
+    @Test
+    fun onceSettings_lowerAConfigTheLauncherDidntWrite() {
+        // A Config.wtf that came from a PC: drawn far, with shadows.
+        val plan = planLauncherCvars(
+            mapOf("farclip" to "3000", "shadowMode" to "2"),
+            LauncherCvars(once = mapOf("farclip" to "1200", "shadowMode" to "0", "horizonClip" to "1200")),
+        )
+        // horizonClip wasn't in the file at all, where WoW uses a value of its own.
+        assertEquals(mapOf("farclip" to "1200", "shadowMode" to "0", "horizonClip" to "1200"), plan.edits)
+        assertEquals(mapOf("farclip" to "1200", "shadowMode" to "0", "horizonClip" to "1200"), plan.written)
+    }
+
+    @Test
+    fun onceSettings_neverRaiseALowerValue() {
+        val plan = planLauncherCvars(mapOf("farclip" to "800"), LauncherCvars(once = mapOf("farclip" to "1200")))
+        assertTrue(plan.edits.isEmpty())
+        // Recorded all the same, so it isn't looked at again.
+        assertEquals(mapOf("farclip" to "1200"), plan.written)
+    }
+
+    @Test
+    fun onceSettings_areThePlayersAfterTheFirstLaunch() {
+        // Raised in-game since: the record says the launcher has had its turn.
+        val plan = planLauncherCvars(
+            mapOf("farclip" to "3000"),
+            LauncherCvars(once = mapOf("farclip" to "1200"), written = mapOf("farclip" to "1200")),
+        )
+        assertTrue(plan.edits.isEmpty())
+        assertEquals(mapOf("farclip" to "1200"), plan.written)
+    }
+
+    @Test
+    fun theLauncherWritesItsHandheldLimitsOnce() {
+        val cvars = launcherCvars("1264x1140", sharpUiRenderScale = "0.8", batterySaver = false, screenshotQuality = null, written = emptyMap())
+        val first = planLauncherCvars(mapOf("farclip" to "3000", "horizonClip" to "3000", "shadowMode" to "2"), cvars)
+        assertEquals("1200", first.edits["farclip"])
+        assertEquals("1200", first.edits["horizonClip"])
+        assertEquals("0", first.edits["shadowMode"])
+        val second = planLauncherCvars(mapOf("farclip" to "3000"), cvars.copy(written = first.written))
+        assertFalse(second.edits.containsKey("farclip"))
+    }
 }

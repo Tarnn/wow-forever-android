@@ -22,6 +22,7 @@ import app.gamenative.ui.screen.wow.HeatGuard
 import app.gamenative.ui.util.SnackbarManager
 import app.gamenative.utils.Foldable
 import app.gamenative.utils.effectiveFrameCap
+import app.gamenative.utils.heatCapChangesFrameRate
 import app.gamenative.utils.heatCapNotice
 import app.gamenative.utils.isScreenShapeMismatch
 import app.gamenative.utils.landscapeSize
@@ -38,8 +39,15 @@ internal class AutomaticFrameCaps {
     @Volatile var heatCap = 0
     @Volatile var batteryMode = false
 
+    /** The player's own cap as last applied (0 for none), for telling whether the heat guard's changes anything. */
+    @Volatile var userCap = 0
+        private set
+
     /** The cap to apply given the player's own [userCap] (0 for none). */
-    fun apply(userCap: Int): Int = effectiveFrameCap(userCap, heatCap, visible, batteryMode)
+    fun apply(userCap: Int): Int {
+        this.userCap = userCap
+        return effectiveFrameCap(userCap, heatCap, visible, batteryMode)
+    }
 }
 
 /**
@@ -68,7 +76,8 @@ internal fun GameSessionTuning(
         if (cap == previous) return
         caps.heatCap = cap
         onCapsChanged()
-        SnackbarManager.show(heatCapNotice(previous, cap))
+        // Under the player's own lower cap the guard's changes nothing, and saying "capped at 45" would be wrong.
+        if (heatCapChangesFrameRate(caps.userCap, previous, cap)) SnackbarManager.show(heatCapNotice(previous, cap))
     }
 
     // Visibility and the battery game mode, both re-read whenever the game comes into view.

@@ -27,6 +27,12 @@ internal data class LauncherCvars(
     val uiScale: String? = null,
     /** What the launcher wrote on earlier launches: the record [ensureGameConfig] returned last time. */
     val written: Map<String, String> = emptyMap(),
+    /**
+     * Settings written once: on the first launch that has no record of them, whatever Config.wtf holds, so a config the
+     * launcher didn't write gets them too. After that they're the player's to change in-game. A number is only ever
+     * lowered, and one already at or below the launcher's is kept. No key here may also be in [forced] or [released].
+     */
+    val once: Map<String, String> = emptyMap(),
 )
 
 /** Edits to Config.wtf (a value to write, or null to remove the line) and the new record of what the launcher wrote. */
@@ -44,6 +50,14 @@ internal fun planLauncherCvars(current: Map<String, String>, cvars: LauncherCvar
     cvars.forced.forEach { (key, value) ->
         edits[key] = value
         written[key] = value
+    }
+    cvars.once.forEach { (key, value) ->
+        // The record stays for good, which is what makes it once.
+        if (written.containsKey(key)) return@forEach
+        written[key] = value
+        val now = config[key]?.toDoubleOrNull()
+        val limit = value.toDoubleOrNull()
+        if (now == null || limit == null || now > limit) edits[key] = value
     }
     cvars.uiScale?.let { scale ->
         val now = config[UI_SCALE]
@@ -150,8 +164,23 @@ internal fun launcherCvars(
     }
     if (batterySaver) forced += BATTERY_SAVER else released += BATTERY_SAVER_OFF
     screenshotQuality?.let { forced[SCREENSHOT_QUALITY] = it.coerceIn(1, 10).toString() }
-    return LauncherCvars(forced, released, defaultUiScale(screenSize), written)
+    return LauncherCvars(forced, released, defaultUiScale(screenSize), written, once = HANDHELD_LIMITS)
 }
+
+/**
+ * The handheld defaults that set how much of the world is drawn: how far, and whether with shadows. [ensureGameConfig]
+ * writes its defaults only when there's no Config.wtf, so a config that came with the game files from a PC keeps the
+ * PC's values for these. They are written once into any config ([LauncherCvars.once]).
+ */
+internal val HANDHELD_LIMITS = linkedMapOf(
+    "farclip" to "1200",
+    "horizonClip" to "1200",
+    "RAIDfarclip" to "1200",
+    "RAIDhorizonClip" to "1200",
+    "shadowMode" to "0",
+    "graphicsShadowQuality" to "0",
+    "raidGraphicsShadowQuality" to "0",
+)
 
 internal const val UI_SCALE = "uiScale"
 internal const val USE_UI_SCALE = "useUiScale"

@@ -94,4 +94,19 @@ class FrameCapTest {
         assertEquals(30f, displayRateForCap(HOT_FPS_CAP))
         assertEquals(10f, displayRateForCap(BACKGROUND_FPS_CAP))
     }
+
+    @Test
+    fun heatCapOnlyMattersAboveThePlayersOwnCap() {
+        // No cap of their own, or a higher one: every step of the guard's changes the frame rate.
+        assertEquals(true, heatCapChangesFrameRate(0, 0, WARM_FPS_CAP))
+        assertEquals(true, heatCapChangesFrameRate(0, WARM_FPS_CAP, HOT_FPS_CAP))
+        assertEquals(true, heatCapChangesFrameRate(60, HOT_FPS_CAP, 0))
+        // Capped at 30 by the player: the guard's 45 and 30 change nothing.
+        assertEquals(false, heatCapChangesFrameRate(30, 0, WARM_FPS_CAP))
+        assertEquals(false, heatCapChangesFrameRate(30, WARM_FPS_CAP, HOT_FPS_CAP))
+        assertEquals(false, heatCapChangesFrameRate(30, HOT_FPS_CAP, 0))
+        // Capped at 40: only the step to 30 and back does.
+        assertEquals(false, heatCapChangesFrameRate(40, 0, WARM_FPS_CAP))
+        assertEquals(true, heatCapChangesFrameRate(40, WARM_FPS_CAP, HOT_FPS_CAP))
+    }
 }

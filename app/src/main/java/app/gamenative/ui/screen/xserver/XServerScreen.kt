@@ -237,7 +237,9 @@ private const val EXIT_PROCESS_RESPONSE_TIMEOUT_MS = 2_000L
 private const val QUICK_MENU_PROCESS_POLL_INTERVAL_MS = 2_000L
 private const val QUICK_MENU_DUPLICATE_BACK_MS = 500L
 private const val DEFAULT_FPS_LIMITER_MAX_HZ = 60
-private const val DEFAULT_FPS_LIMITER_TARGET_HZ = 60
+// 30 until the player picks their own in the quick menu: about half the rendering work of 60, on a phone whose limit is
+// heat rather than speed.
+private const val DEFAULT_FPS_LIMITER_TARGET_HZ = 30
 private const val FPS_LIMITER_ENABLED_EXTRA = "fpsLimiterEnabled"
 private const val FPS_LIMITER_TARGET_EXTRA = "fpsLimiterTarget"
 

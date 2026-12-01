@@ -81,6 +81,13 @@ private fun headroomLevel(headroom: Float, warm: Float, hot: Float) = when {
  */
 internal fun displayRateForCap(cap: Int): Float = if (cap in 1..WARM_FPS_CAP) cap.toFloat() else 0f
 
+/**
+ * Whether the heat guard's cap going from [previous] to [cap] changes the frame rate of a game the player has capped at
+ * [userCap] (0 for none). It doesn't while their own cap is the lower one.
+ */
+internal fun heatCapChangesFrameRate(userCap: Int, previous: Int, cap: Int): Boolean =
+    effectiveFrameCap(userCap, previous, visible = true) != effectiveFrameCap(userCap, cap, visible = true)
+
 /** What to tell the player when the heat guard's cap goes from [previous] to [cap] (0 for none). */
 internal fun heatCapNotice(previous: Int, cap: Int): String = when {
     cap == 0 -> "Your phone has cooled down: frame cap lifted."
