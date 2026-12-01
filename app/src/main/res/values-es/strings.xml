@@ -549,21 +549,6 @@
         <item quantity="other">%1$d carpetas</item>
     </plurals>
     <!-- Bionic FG (AI) Frame Generation -->
-    <string name="radial_menu">Menú radial</string>
-    <string name="radial_menu_settings_title">Menú radial</string>
-    <string name="radial_menu_cancel">Cancelar</string>
-    <string name="radial_menu_slot_count">Ranuras</string>
-    <string name="radial_menu_slot_count_subtitle">%1$d ranuras activadas</string>
-    <string name="radial_menu_decrease_slots">Disminuir ranuras</string>
-    <string name="radial_menu_increase_slots">Aumentar ranuras</string>
-    <string name="radial_menu_slots">Ranuras de la rueda</string>
-    <string name="radial_menu_slot_title">Ranura %1$d</string>
-    <string name="radial_menu_slot_label_hint">Etiqueta</string>
-    <string name="radial_menu_slot_binding">Asignación de ranura %1$d</string>
-    <string name="radial_menu_slot_binding_summary">Asignación: %1$s</string>
-    <string name="radial_menu_preset_common">Común</string>
-    <string name="radial_menu_preset_weapons">Armas</string>
-    <string name="gesture_action_open_radial_menu">Abrir menú radial</string>
 
     <!-- Power Control -->
     <string name="binding_mode_simultaneous">Simultáneo</string>

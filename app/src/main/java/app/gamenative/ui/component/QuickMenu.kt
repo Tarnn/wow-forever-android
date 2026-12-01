@@ -119,7 +119,6 @@ object QuickMenuAction {
     const val PERFORMANCE_HUD = 6
     const val TOUCHSCREEN_MODE = 7
     const val DISABLE_MOUSE = 8
-    const val RADIAL_MENU = 10
     const val GYRO = 11
     const val RESTART_TO_FIT = 12
 }
@@ -412,14 +411,6 @@ fun QuickMenu(
                 id = QuickMenuAction.TOUCHSCREEN_MODE,
                 icon = Icons.Default.Fingerprint,
                 labelResId = R.string.touchscreen_mode,
-                accentColor = PluviaTheme.colors.accentPurple,
-            )
-        )
-        add(
-            QuickMenuItem(
-                id = QuickMenuAction.RADIAL_MENU,
-                icon = Icons.Default.Settings,
-                labelResId = R.string.radial_menu,
                 accentColor = PluviaTheme.colors.accentPurple,
             )
         )

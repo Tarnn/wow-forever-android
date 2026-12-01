@@ -142,6 +142,7 @@ data class TouchGestureConfig(
 
         // ── Special actions ──────────────────────────────────────────────
         const val ACTION_SHOW_KEYBOARD = "show_keyboard"
+        // The radial menu is gone. A saved gesture config may still name it, and TouchpadView ignores it.
         const val ACTION_OPEN_RADIAL_MENU = "open_radial_menu"
         const val ACTION_KEY_ESC = "key_ESC"
         const val ACTION_KEY_TILDE = "key_TILDE"

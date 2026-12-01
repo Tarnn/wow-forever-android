@@ -565,21 +565,6 @@
         <item quantity="other">%1$d 个文件夹</item>
     </plurals>
     <!-- Bionic FG (AI) Frame Generation -->
-    <string name="radial_menu">径向菜单</string>
-    <string name="radial_menu_settings_title">径向菜单</string>
-    <string name="radial_menu_cancel">取消</string>
-    <string name="radial_menu_slot_count">槽位</string>
-    <string name="radial_menu_slot_count_subtitle">已启用 %1$d 个槽位</string>
-    <string name="radial_menu_decrease_slots">减少槽位</string>
-    <string name="radial_menu_increase_slots">增加槽位</string>
-    <string name="radial_menu_slots">转盘槽位</string>
-    <string name="radial_menu_slot_title">槽位 %1$d</string>
-    <string name="radial_menu_slot_label_hint">标签</string>
-    <string name="radial_menu_slot_binding">槽位 %1$d 绑定</string>
-    <string name="radial_menu_slot_binding_summary">绑定：%1$s</string>
-    <string name="radial_menu_preset_common">常用</string>
-    <string name="radial_menu_preset_weapons">武器</string>
-    <string name="gesture_action_open_radial_menu">打开径向菜单</string>
 
     <!-- Power Control -->
     <string name="binding_mode_simultaneous">同时</string>

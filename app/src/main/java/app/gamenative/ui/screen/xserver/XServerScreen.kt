@@ -590,8 +590,6 @@ fun XServerScreen(
 
     DisposableEffect(Unit) {
         onDispose {
-            PluviaApp.radialMenuCoordinator?.detach()
-            PluviaApp.radialMenuCoordinator = null
             physicalControllerHandler?.cleanup()
             physicalControllerHandler = null
             exitWatchJob?.cancel()
@@ -1303,7 +1301,6 @@ fun XServerScreen(
 
                             // Apply the new profile to InputControlsView
                             PluviaApp.inputControlsView?.setProfile(activeProfile)
-                            PluviaApp.radialMenuCoordinator?.setProfile(activeProfile)
                             physicalControllerHandler?.setProfile(activeProfile)
                         } catch (e: Exception) {
                             Timber.e(e, "Failed to auto-create profile for container %s", container.name)
@@ -1386,10 +1383,6 @@ fun XServerScreen(
                 keepPausedForEditor = true
                 showPhysicalControllerDialog = true
                 true
-            }
-
-            QuickMenuAction.RADIAL_MENU -> {
-                PluviaApp.radialMenuCoordinator?.showSettingsDialog() == true
             }
 
             QuickMenuAction.PERFORMANCE_HUD -> {
@@ -1889,9 +1882,6 @@ fun XServerScreen(
                     }
                 }
 
-                val radialMenuHandled = PluviaApp.radialMenuCoordinator?.onHostTouchEvent(event) == true
-                if (radialMenuHandled) return@pointerInteropFilter true
-
                 val overlayHandled = swapInputOverlay
                     ?.takeIf { it.visibility == View.VISIBLE }
                     ?.dispatchTouchEvent(event) == true
@@ -2390,20 +2380,6 @@ fun XServerScreen(
             touchpadHost.addView(PluviaApp.touchpadView)
 
             PluviaApp.inputControlsManager = InputControlsManager(context)
-            RadialMenuCoordinator.install(
-                context = context,
-                host = mainRoot,
-                anchor = view,
-                container = container,
-                xServer = xServerView.getxServer(),
-                gameNameProvider = { container.name },
-                showKeyboard = showSoftKeyboard,
-                openQuickMenu = { showQuickMenu = true },
-                onSettingsVisibilityChanged = { visible ->
-                    keepPausedForEditor = visible
-                    if (!visible) resumeIfAllowedAfterOverlay()
-                },
-            )
 
             // Store the loaded profile for auto-show logic later (declared outside apply block)
             var loadedProfile: ControlsProfile? = null
@@ -2451,9 +2427,7 @@ fun XServerScreen(
 
                     Timber.d("=== Profile Loading Complete ===")
                     setProfile(targetProfile)
-                    PluviaApp.radialMenuCoordinator?.setProfile(targetProfile)
 
-                    val radialMenuCoordinator = PluviaApp.radialMenuCoordinator
                     physicalControllerHandler = PhysicalControllerHandler(
                         targetProfile,
                         xServerView.getxServer(),
@@ -2461,10 +2435,6 @@ fun XServerScreen(
                         onShowKeyboard = {
                             PluviaApp.inputControlsView?.triggerShowKeyboard()
                         },
-                        onRadialMenuButtonStateChanged = radialMenuCoordinator?.let { coordinator ->
-                            { isDown, commit -> coordinator.onRadialMenuButtonStateChanged(isDown, commit) }
-                        },
-                        onRadialMenuVectorChanged = radialMenuCoordinator?.let { it::onRadialMenuVectorChanged },
                         onGyroModifierChanged = { source, pressed ->
                             setGyroModifierPressed(source, pressed)
                         },
@@ -2472,7 +2442,6 @@ fun XServerScreen(
                             updatePhysicalStickAndGetMixedValue(binding, isDown, offset, sourceKeyCode)
                         },
                     )
-                    radialMenuCoordinator?.bindPhysicalControllerHandler(physicalControllerHandler)
 
                     // Store profile for auto-show logic
                     loadedProfile = targetProfile
@@ -2488,7 +2457,6 @@ fun XServerScreen(
             icView.setShowKeyboardCallback {
                 showSoftKeyboard(icView, "onscreen_keyboard_enabled_from_binding")
             }
-            PluviaApp.radialMenuCoordinator?.bindInputControlsView(icView)
 
             xServerView.getxServer().winHandler.setInputControlsView(PluviaApp.inputControlsView)
             requestUnbufferedControllerInput(xServerView as? View, PluviaApp.touchpadView, icView)
@@ -2974,7 +2942,6 @@ fun XServerScreen(
                             // unintentionally showing controls that were hidden for a controller.
                             PluviaApp.inputControlsView?.setProfilePreservingOverlayVisibility(profile)
                             physicalControllerHandler?.setProfile(profile)
-                            PluviaApp.radialMenuCoordinator?.setProfile(profile)
                             showPhysicalControllerDialog = false
                             keepPausedForEditor = false
                             resumeIfAllowedAfterOverlay()
@@ -3145,8 +3112,6 @@ private fun EditModeToolbar(
 
 private fun showInputControls(profile: ControlsProfile, winHandler: WinHandler, container: Container) {
     profile.setVirtualGamepad(true)
-    PluviaApp.radialMenuCoordinator?.setProfile(profile)
-
     PluviaApp.inputControlsView?.let { icView ->
         // Check if we need to load/reload elements with valid dimensions
         if (!profile.isElementsLoaded || icView.width == 0 || icView.height == 0) {

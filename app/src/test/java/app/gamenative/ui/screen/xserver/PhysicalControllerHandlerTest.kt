@@ -119,36 +119,6 @@ class PhysicalControllerHandlerTest {
     }
 
     @Test
-    fun `opening radial menu releases matching axes from other controllers`() {
-        val radialDeviceId = 41
-        val otherDeviceId = 42
-        val axisKeyCode = ExternalControllerBinding.getKeyCodeForAxis(MotionEvent.AXIS_X, 1.toByte())
-        val radialController = motionController(axisKeyCode, Binding.OPEN_RADIAL_MENU).apply {
-            state.thumbLX = 1f
-        }
-        val otherController = motionController(axisKeyCode, Binding.KEY_E).apply {
-            state.thumbLX = 1f
-        }
-        val profile = mock<ControlsProfile>()
-        whenever(profile.getController(radialDeviceId)).thenReturn(radialController)
-        whenever(profile.getController(otherDeviceId)).thenReturn(otherController)
-        val xServer = mock<XServer>()
-        val handler = PhysicalControllerHandler(profile, xServer)
-        val otherMotion = motionEvent(otherDeviceId)
-        val radialMotion = motionEvent(radialDeviceId)
-
-        try {
-            assertTrue(handler.onGenericMotionEvent(otherMotion))
-            assertTrue(handler.onGenericMotionEvent(radialMotion))
-
-            verify(xServer).injectKeyPress(XKeycode.KEY_E)
-            verify(xServer).injectKeyRelease(XKeycode.KEY_E)
-        } finally {
-            handler.cleanup()
-        }
-    }
-
-    @Test
     fun `removing a controller releases its held digital bindings`() {
         val deviceId = 42
         val keyCode = KeyEvent.KEYCODE_BUTTON_A

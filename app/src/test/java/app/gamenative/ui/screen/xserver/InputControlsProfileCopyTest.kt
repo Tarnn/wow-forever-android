@@ -3,7 +3,6 @@ package app.gamenative.ui.screen.xserver
 import com.winlator.inputcontrols.Binding
 import com.winlator.inputcontrols.ControlElement
 import com.winlator.inputcontrols.ControlsProfile
-import com.winlator.inputcontrols.RadialMenu
 import com.winlator.widget.InputControlsView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
@@ -30,10 +29,8 @@ class InputControlsProfileCopyTest {
             setType(ControlElement.Type.BUTTON)
             setBinding(Binding.KEY_E)
         }
-        val sourceRadialMenu = RadialMenu.createDefault()
         `when`(source.elements).thenReturn(arrayListOf(sourceElement))
         `when`(target.elements).thenReturn(arrayListOf(oldTargetElement))
-        `when`(source.defaultRadialMenu).thenReturn(sourceRadialMenu)
 
         copyInputControlsProfileElements(source, target, view)
 
@@ -48,10 +45,6 @@ class InputControlsProfileCopyTest {
         assertEquals(sourceElement.text, copiedElement.text)
         assertEquals(sourceElement.getBindingComboAt(0), copiedElement.getBindingComboAt(0))
 
-        val radialMenuCaptor = argumentCaptor<RadialMenu>()
-        verify(target).setDefaultRadialMenu(radialMenuCaptor.capture())
-        assertNotSame(sourceRadialMenu, radialMenuCaptor.firstValue)
-        assertEquals(sourceRadialMenu.toJSONObject().toString(), radialMenuCaptor.firstValue.toJSONObject().toString())
         verify(view).onControlsProfileContentChanged(true)
         verify(view).invalidate()
     }

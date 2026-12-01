@@ -27,8 +27,6 @@ class PhysicalControllerHandler(
     private val xServer: XServer?,
     private val onOpenNavigationMenu: (() -> Unit)? = null,
     private val onShowKeyboard: (() -> Unit)? = null,
-    private val onRadialMenuButtonStateChanged: ((Boolean, Boolean) -> Unit)? = null,
-    private val onRadialMenuVectorChanged: ((Float, Float) -> Unit)? = null,
     private val onGyroModifierChanged: ((Any, Boolean) -> Unit)? = null,
     private val gyroStickMixer: ((Binding, Boolean, Float, Int) -> Float)? = null,
     private val gamepadStateSender: (GamepadState?) -> Unit = { state ->
@@ -67,32 +65,23 @@ class PhysicalControllerHandler(
 
     // Tracks whether SHOW_KEYBOARD is currently held, so onShowKeyboard fires once per press (rising edge only)
     private var showKeyboardPressed = false
-    private var radialMenuPressed = false
-    private var radialMenuOpenedFromMotion = false
-    private var radialMenuOpenerKeyCode = KeyEvent.KEYCODE_UNKNOWN
-    private var radialMenuOpenerDeviceId = UNKNOWN_DEVICE_ID
 
-    private fun releaseActiveAxes(
-        exceptSource: PhysicalInputSource? = null,
-        deviceId: Int? = null,
-    ) {
+    private fun releaseActiveAxes(deviceId: Int? = null) {
         for (source in activeAxisBindings.toList()) {
-            if (source == exceptSource || (deviceId != null && source.deviceId != deviceId)) continue
+            if (deviceId != null && source.deviceId != deviceId) continue
             activeAxisBindings.remove(source)
             val controller = profile?.getController(source.deviceId) ?: continue
-            controller.getControllerBinding(source.keyCode)
-                ?.takeIf { Binding.OPEN_RADIAL_MENU !in it.bindingCombo.bindings }
-                ?.let {
-                    handleInputEvent(
-                        it.bindingCombo,
-                        false,
-                        0f,
-                        fromMotion = true,
-                        sourceKeyCode = source.keyCode,
-                        sourceDeviceId = source.deviceId,
-                        sourceController = controller,
-                    )
-                }
+            controller.getControllerBinding(source.keyCode)?.let {
+                handleInputEvent(
+                    it.bindingCombo,
+                    false,
+                    0f,
+                    fromMotion = true,
+                    sourceKeyCode = source.keyCode,
+                    sourceDeviceId = source.deviceId,
+                    sourceController = controller,
+                )
+            }
         }
     }
 
@@ -124,7 +113,6 @@ class PhysicalControllerHandler(
         releaseActiveAxes()
         clearMouseMoveContributions()
         clearScrollRepeats()
-        closeRadialMenuIfOpen(commit = false)
         sendGamepadState()
         this.profile = profile
         Log.d(TAG, "PhysicalControllerHandler: Profile set to ${profile?.name}")
@@ -141,7 +129,6 @@ class PhysicalControllerHandler(
         clearMouseMoveContributions()
         clearScrollRepeats()
         showKeyboardPressed = false
-        closeRadialMenuIfOpen(commit = false)
         sendGamepadState()
     }
 
@@ -153,9 +140,6 @@ class PhysicalControllerHandler(
         mouseMoveContributions.keys.removeAll { it.deviceId == deviceId }
         recalculateMouseMoveOffset()
         sendGamepadState()
-        if (radialMenuPressed && radialMenuOpenerDeviceId == deviceId) {
-            closeRadialMenuIfOpen(commit = false)
-        }
     }
 
     /**
@@ -165,30 +149,9 @@ class PhysicalControllerHandler(
     fun onKeyEvent(event: KeyEvent): Boolean {
         if (profile != null && event.repeatCount == 0) {
             val keyCode = JoyConSupport.remapKeyCode(event.device, event)
-            if (radialMenuPressed && !isRadialMenuOpenerDevice(event.deviceId)) return true
             val controller = profile?.getController(event.deviceId)
             if (controller != null) {
                 val controllerBinding = controller.getControllerBinding(keyCode)
-                if (radialMenuPressed && controllerBinding?.bindingCombo?.bindings?.contains(Binding.OPEN_RADIAL_MENU) == true) {
-                    if (keyCode == radialMenuOpenerKeyCode ||
-                        radialMenuOpenerKeyCode == KeyEvent.KEYCODE_UNKNOWN
-                    ) {
-                        handleInputEvent(
-                            controllerBinding.bindingCombo,
-                            event.action == KeyEvent.ACTION_DOWN,
-                            sourceKeyCode = keyCode,
-                            sourceDeviceId = event.deviceId,
-                            sourceController = controller,
-                        )
-                        return true
-                    }
-                    handleRadialMenuNavigationKey(event, keyCode)
-                    return true
-                }
-                if (radialMenuPressed && handleRadialMenuNavigationKey(event, keyCode)) {
-                    return true
-                }
-
                 if (controllerBinding != null) {
                     // Some controllers emit BOTH a digital KeyEvent for L2/R2 and an analog axis value in MotionEvent.
                     // If this physical key is mapped to a virtual trigger AND the device exposes trigger axes,
@@ -201,15 +164,11 @@ class PhysicalControllerHandler(
                     }
                     val isActionDown = event.action == KeyEvent.ACTION_DOWN
                     val source = PhysicalInputSource(event.deviceId, keyCode)
-                    val bindingCombo = if (Binding.OPEN_RADIAL_MENU !in controllerBinding.bindingCombo.bindings) {
-                        if (isActionDown) {
-                            activeButtonBindings[source] = controllerBinding.bindingCombo
-                            controllerBinding.bindingCombo
-                        } else {
-                            activeButtonBindings.remove(source) ?: controllerBinding.bindingCombo
-                        }
-                    } else {
+                    val bindingCombo = if (isActionDown) {
+                        activeButtonBindings[source] = controllerBinding.bindingCombo
                         controllerBinding.bindingCombo
+                    } else {
+                        activeButtonBindings.remove(source) ?: controllerBinding.bindingCombo
                     }
                     val offset = if (isActionDown &&
                         bindingCombo.bindings.any { it == Binding.GAMEPAD_BUTTON_L2 || it == Binding.GAMEPAD_BUTTON_R2 }
@@ -254,25 +213,8 @@ class PhysicalControllerHandler(
      */
     fun onGenericMotionEvent(event: MotionEvent): Boolean {
         if (profile != null) {
-            if (radialMenuPressed && !isRadialMenuOpenerDevice(event.deviceId)) return true
             val controller = profile?.getController(event.deviceId)
             if (controller != null && controller.updateStateFromMotionEvent(event)) {
-                if (radialMenuPressed) {
-                    updateRadialMenuVector(controller)
-                    if (radialMenuOpenedFromMotion && !isRadialMenuMotionOpenerPressed(controller)) {
-                        handleInputEvent(
-                            Binding.OPEN_RADIAL_MENU,
-                            false,
-                            0f,
-                            fromMotion = true,
-                            sourceKeyCode = radialMenuOpenerKeyCode,
-                            sourceDeviceId = event.deviceId,
-                            sourceController = controller,
-                        )
-                    }
-                    return true
-                }
-
                 // Process trigger buttons (L2/R2)
                 var controllerBinding = controller.getControllerBinding(KeyEvent.KEYCODE_BUTTON_L2)
                 if (controllerBinding != null) {
@@ -287,10 +229,6 @@ class PhysicalControllerHandler(
                         sourceDeviceId = event.deviceId,
                         sourceController = controller,
                     )
-                    if (radialMenuPressed) {
-                        sendGamepadState()
-                        return true
-                    }
                 }
 
                 controllerBinding = controller.getControllerBinding(KeyEvent.KEYCODE_BUTTON_R2)
@@ -306,10 +244,6 @@ class PhysicalControllerHandler(
                         sourceDeviceId = event.deviceId,
                         sourceController = controller,
                     )
-                    if (radialMenuPressed) {
-                        sendGamepadState()
-                        return true
-                    }
                 }
 
                 // Process analog stick input
@@ -498,7 +432,6 @@ class PhysicalControllerHandler(
                         sourceDeviceId = deviceId,
                         sourceController = controller,
                     )
-                    if (radialMenuPressed) return
                 }
                 // release opposite direction (if it was active)
                 if (activeAxisBindings.remove(oppositeSource)) {
@@ -594,18 +527,6 @@ class PhysicalControllerHandler(
         if (bindingCombo.isEmpty) return
         // One press, one action: a sequence saved before the mode was hidden presses only its first binding.
         val pressCombo = bindingCombo.withoutSequence()
-        if (Binding.OPEN_RADIAL_MENU in pressCombo.bindings) {
-            handleInputEvent(
-                Binding.OPEN_RADIAL_MENU,
-                isActionDown,
-                offset,
-                fromMotion,
-                sourceKeyCode,
-                sourceDeviceId,
-                sourceController,
-            )
-            return
-        }
 
         if (isActionDown) {
             pressCombo.bindings.forEach { binding ->
@@ -647,30 +568,6 @@ class PhysicalControllerHandler(
 
         if (binding == Binding.GYRO_MODIFIER) {
             setGyroModifierPressed(sourceDeviceId, sourceKeyCode, sourceController, isActionDown)
-            return
-        }
-
-        if (binding == Binding.OPEN_RADIAL_MENU) {
-            if (!isActionDown && radialMenuPressed && !isRadialMenuOpenerDevice(sourceDeviceId)) return
-            if (radialMenuPressed != isActionDown) {
-                if (isActionDown) {
-                    neutralizeMotionInputs(sourceKeyCode, sourceDeviceId, sourceController)
-                } else if (fromMotion && sourceKeyCode != KeyEvent.KEYCODE_UNKNOWN) {
-                    activeAxisBindings.remove(
-                        physicalInputSource(sourceDeviceId, sourceKeyCode, sourceController),
-                    )
-                }
-                radialMenuPressed = isActionDown
-                radialMenuOpenedFromMotion = isActionDown && fromMotion
-                radialMenuOpenerKeyCode = if (isActionDown) sourceKeyCode else KeyEvent.KEYCODE_UNKNOWN
-                radialMenuOpenerDeviceId = if (isActionDown) sourceDeviceId else UNKNOWN_DEVICE_ID
-                onRadialMenuButtonStateChanged?.invoke(isActionDown, true)
-                if (!isActionDown) onRadialMenuVectorChanged?.invoke(0f, 0f)
-            } else if (!isActionDown) {
-                radialMenuOpenedFromMotion = false
-                radialMenuOpenerKeyCode = KeyEvent.KEYCODE_UNKNOWN
-                radialMenuOpenerDeviceId = UNKNOWN_DEVICE_ID
-            }
             return
         }
 
@@ -828,157 +725,4 @@ class PhysicalControllerHandler(
         }
     }
 
-    private fun closeRadialMenuIfOpen(commit: Boolean) {
-        if (!radialMenuPressed) return
-        radialMenuPressed = false
-        radialMenuOpenedFromMotion = false
-        radialMenuOpenerKeyCode = KeyEvent.KEYCODE_UNKNOWN
-        radialMenuOpenerDeviceId = UNKNOWN_DEVICE_ID
-        onRadialMenuVectorChanged?.invoke(0f, 0f)
-        onRadialMenuButtonStateChanged?.invoke(false, commit)
-    }
-
-    private fun neutralizeMotionInputs(
-        exceptKeyCode: Int,
-        sourceDeviceId: Int,
-        controller: ExternalController?,
-    ) {
-        val exceptSource = if (exceptKeyCode == KeyEvent.KEYCODE_UNKNOWN) {
-            null
-        } else {
-            physicalInputSource(sourceDeviceId, exceptKeyCode, controller)
-        }
-        releaseActiveAxes(exceptSource)
-        neutralizeTrigger(controller, KeyEvent.KEYCODE_BUTTON_L2, exceptKeyCode)
-        neutralizeTrigger(controller, KeyEvent.KEYCODE_BUTTON_R2, exceptKeyCode)
-        clearMouseMoveContributions()
-        clearScrollRepeats()
-    }
-
-    private fun neutralizeTrigger(controller: ExternalController?, keyCode: Int, exceptKeyCode: Int) {
-        if (keyCode == exceptKeyCode) return
-        val activeController = controller ?: profile?.getController("*") ?: return
-        val triggerValue = when (keyCode) {
-            KeyEvent.KEYCODE_BUTTON_L2 -> activeController.state.triggerL
-            KeyEvent.KEYCODE_BUTTON_R2 -> activeController.state.triggerR
-            else -> 0f
-        }
-        if (triggerValue <= 0f) return
-        activeController.getControllerBinding(keyCode)
-            ?.takeIf { Binding.OPEN_RADIAL_MENU !in it.bindingCombo.bindings }
-            ?.let {
-                handleInputEvent(
-                    it.bindingCombo,
-                    false,
-                    0f,
-                    fromMotion = true,
-                    sourceKeyCode = keyCode,
-                    sourceController = activeController,
-                )
-            }
-    }
-
-    private fun isRadialMenuOpenerDevice(deviceId: Int): Boolean {
-        return radialMenuOpenerDeviceId == UNKNOWN_DEVICE_ID || deviceId == radialMenuOpenerDeviceId
-    }
-
-    private fun handleRadialMenuNavigationKey(event: KeyEvent, keyCode: Int): Boolean {
-        if (event.action != KeyEvent.ACTION_DOWN) {
-            return when (keyCode) {
-                KeyEvent.KEYCODE_DPAD_UP,
-                KeyEvent.KEYCODE_DPAD_DOWN,
-                KeyEvent.KEYCODE_DPAD_LEFT,
-                KeyEvent.KEYCODE_DPAD_RIGHT,
-                -> true
-                else -> false
-            }
-        }
-        val vector = when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_UP -> 0f to -1f
-            KeyEvent.KEYCODE_DPAD_DOWN -> 0f to 1f
-            KeyEvent.KEYCODE_DPAD_LEFT -> -1f to 0f
-            KeyEvent.KEYCODE_DPAD_RIGHT -> 1f to 0f
-            else -> return false
-        }
-        onRadialMenuVectorChanged?.invoke(vector.first, vector.second)
-        return true
-    }
-
-    private fun updateRadialMenuVector(controller: ExternalController) {
-        val vector = radialSelectionVectorForAxes(
-            controller.state.thumbLX,
-            controller.state.thumbLY,
-            MotionEvent.AXIS_X,
-            MotionEvent.AXIS_Y,
-        ) ?: radialSelectionVectorForAxes(
-            controller.state.thumbRX,
-            controller.state.thumbRY,
-            MotionEvent.AXIS_Z,
-            MotionEvent.AXIS_RZ,
-        ) ?: radialSelectionVectorForAxes(
-            controller.state.dPadX.toFloat(),
-            controller.state.dPadY.toFloat(),
-            MotionEvent.AXIS_HAT_X,
-            MotionEvent.AXIS_HAT_Y,
-        )
-
-        if (vector == null) {
-            onRadialMenuVectorChanged?.invoke(0f, 0f)
-        } else {
-            onRadialMenuVectorChanged?.invoke(vector.first, vector.second)
-        }
-    }
-
-    private fun radialSelectionVectorForAxes(
-        x: Float,
-        y: Float,
-        xAxis: Int,
-        yAxis: Int,
-    ): Pair<Float, Float>? {
-        val filteredX = radialSelectionComponent(x, xAxis)
-        val filteredY = radialSelectionComponent(y, yAxis)
-        return if (Math.abs(filteredX) <= ControlElement.STICK_DEAD_ZONE &&
-            Math.abs(filteredY) <= ControlElement.STICK_DEAD_ZONE
-        ) {
-            null
-        } else {
-            filteredX to filteredY
-        }
-    }
-
-    private fun radialSelectionComponent(value: Float, axis: Int): Float {
-        if (Math.abs(value) <= ControlElement.STICK_DEAD_ZONE) return 0f
-        val keyCode = ExternalControllerBinding.getKeyCodeForAxis(axis, Mathf.sign(value))
-        return if (keyCode == radialMenuOpenerKeyCode) 0f else value
-    }
-
-    private fun isRadialMenuMotionOpenerPressed(controller: ExternalController): Boolean {
-        val axes = intArrayOf(
-            MotionEvent.AXIS_X,
-            MotionEvent.AXIS_Y,
-            MotionEvent.AXIS_Z,
-            MotionEvent.AXIS_RZ,
-            MotionEvent.AXIS_HAT_X,
-            MotionEvent.AXIS_HAT_Y,
-        )
-        val values = floatArrayOf(
-            controller.state.thumbLX,
-            controller.state.thumbLY,
-            controller.state.thumbRX,
-            controller.state.thumbRY,
-            controller.state.dPadX.toFloat(),
-            controller.state.dPadY.toFloat(),
-        )
-
-        for (i in axes.indices) {
-            if (Math.abs(values[i]) <= ControlElement.STICK_DEAD_ZONE) continue
-            val keyCode = ExternalControllerBinding.getKeyCodeForAxis(axes[i], Mathf.sign(values[i]))
-            if (keyCode == radialMenuOpenerKeyCode) {
-                return true
-            }
-        }
-
-        return (radialMenuOpenerKeyCode == KeyEvent.KEYCODE_BUTTON_L2 && controller.state.triggerL > 0f) ||
-            (radialMenuOpenerKeyCode == KeyEvent.KEYCODE_BUTTON_R2 && controller.state.triggerR > 0f)
-    }
 }

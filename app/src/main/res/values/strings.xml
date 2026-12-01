@@ -541,23 +541,6 @@
 
     <!-- Frontend Sync Settings -->
 
-    <!-- Radial Menu -->
-    <string name="radial_menu">Radial Menu</string>
-    <string name="radial_menu_settings_title">Radial Menu</string>
-    <string name="radial_menu_cancel">Cancel</string>
-    <string name="radial_menu_slot_count">Slots</string>
-    <string name="radial_menu_slot_count_subtitle">%1$d slots enabled</string>
-    <string name="radial_menu_decrease_slots">Decrease slots</string>
-    <string name="radial_menu_increase_slots">Increase slots</string>
-    <string name="radial_menu_slots">Wheel Slots</string>
-    <string name="radial_menu_slot_title">Slot %1$d</string>
-    <string name="radial_menu_slot_label_hint">Label</string>
-    <string name="radial_menu_slot_binding">Slot %1$d binding</string>
-    <string name="radial_menu_slot_binding_summary">Binding: %1$s</string>
-    <string name="radial_menu_preset_common">Common</string>
-    <string name="radial_menu_preset_weapons">Weapons</string>
-    <string name="gesture_action_open_radial_menu">Open radial menu</string>
-
 
     <plurals name="local_mod_file_count">
         <item quantity="one">%1$d file</item>

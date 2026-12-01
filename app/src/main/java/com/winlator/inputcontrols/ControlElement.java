@@ -88,7 +88,6 @@ public class ControlElement {
     private final Rect boundingBox = new Rect();
     private boolean[] states = new boolean[4];
     private boolean[] gamepadAxisActive = new boolean[4];
-    private boolean radialMenuTouchActive = false;
     private boolean boundingBoxNeedsUpdate = true;
     private String text = "";
     private byte iconId;
@@ -1112,32 +1111,6 @@ public class ControlElement {
         return toggleSwitch && !isGyroModifierControl();
     }
 
-    private boolean isRadialMenuButton() {
-        return type == Type.BUTTON &&
-                (getBindingComboAt(0).contains(Binding.OPEN_RADIAL_MENU) ||
-                        getBindingComboAt(1).contains(Binding.OPEN_RADIAL_MENU));
-    }
-
-    private boolean handleRadialMenuDirectionalMove(int pointerId, boolean[] directionalStates, float x, float y) {
-        if (radialMenuTouchActive) {
-            inputControlsView.handleRadialMenuTouchMove(pointerId, x, y);
-            inputControlsView.invalidate();
-            return true;
-        }
-
-        for (byte i = 0; i < directionalStates.length && i < bindings.length; i++) {
-            if (getBindingComboAt(i).contains(Binding.OPEN_RADIAL_MENU) && directionalStates[i]) {
-                releaseActiveDirectionalStates();
-                radialMenuTouchActive = true;
-                inputControlsView.handleRadialMenuTouchDown(pointerId, x, y);
-                inputControlsView.invalidate();
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     private void releaseActiveDirectionalStates() {
         for (byte i = 0; i < states.length && i < bindings.length; i++) {
             if (states[i]) handleBindingInputEvent(i, false);
@@ -1158,11 +1131,6 @@ public class ControlElement {
             currentPointerActivatedButtonBindings = false;
             inputControlsView.invalidate();
             if (type == Type.BUTTON) {
-                if (isRadialMenuButton()) {
-                    inputControlsView.handleRadialMenuTouchDown(pointerId, x, y);
-                    inputControlsView.invalidate();
-                    return true;
-                }
                 if (isKeepButtonPressedAfterMinTime()) touchTime = System.currentTimeMillis();
                 if (!usesToggleSwitch() || !selected) {
                     currentPointerActivatedButtonBindings = true;
@@ -1188,11 +1156,6 @@ public class ControlElement {
     }
 
     public boolean handleTouchMove(int pointerId, float x, float y) {
-        if (pointerId == currentPointerId && isRadialMenuButton()) {
-            inputControlsView.handleRadialMenuTouchMove(pointerId, x, y);
-            return true;
-        }
-
         if (pointerId == currentPointerId && type == Type.BUTTON) {
             return true;
         }
@@ -1232,8 +1195,6 @@ public class ControlElement {
                 currentPosition.x = boundingBox.left + deltaX * radius + radius;
                 currentPosition.y = boundingBox.top + deltaY * radius + radius;
                 final boolean[] states = {deltaY <= -STICK_DEAD_ZONE, deltaX >= STICK_DEAD_ZONE, deltaY >= STICK_DEAD_ZONE, deltaX <= -STICK_DEAD_ZONE};
-                if (handleRadialMenuDirectionalMove(pointerId, states, x, y)) return true;
-
                 for (byte i = 0; i < 4; i++) {
                     float value = i == 1 || i == 3 ? deltaX : deltaY;
                     BindingCombo bindingCombo = getBindingComboAt(i);
@@ -1266,7 +1227,6 @@ public class ControlElement {
             }
             else if (type == Type.TRACKPAD) {
                 final boolean[] states = {deltaY <= -TRACKPAD_MIN_SPEED, deltaX >= TRACKPAD_MIN_SPEED, deltaY >= TRACKPAD_MIN_SPEED, deltaX <= -TRACKPAD_MIN_SPEED};
-                if (handleRadialMenuDirectionalMove(pointerId, states, x, y)) return true;
                 int cursorDx = 0;
                 int cursorDy = 0;
 
@@ -1335,8 +1295,6 @@ public class ControlElement {
             }
             else {
                 final boolean[] states = {deltaY <= -DPAD_DEAD_ZONE, deltaX >= DPAD_DEAD_ZONE, deltaY >= DPAD_DEAD_ZONE, deltaX <= -DPAD_DEAD_ZONE};
-                if (handleRadialMenuDirectionalMove(pointerId, states, x, y)) return true;
-
                 // Release transitions first because opposing stick and mouse-move
                 // bindings share an axis. An inactive direction must not clear an
                 // active direction later in the same update.
@@ -1367,24 +1325,8 @@ public class ControlElement {
 
     public boolean handleTouchUp(int pointerId) {
         if (pointerId == currentPointerId) {
-            if (radialMenuTouchActive) {
-                radialMenuTouchActive = false;
-                releaseActiveDirectionalStates();
-                inputControlsView.handleRadialMenuTouchUp(pointerId, true);
-                if (currentPosition != null) currentPosition = null;
-                currentPointerId = -1;
-                inputControlsView.invalidate();
-                return true;
-            }
-
             if (type == Type.BUTTON) {
-                if (isRadialMenuButton()) {
-                    inputControlsView.handleRadialMenuTouchUp(pointerId, true);
-                    currentPointerId = -1;
-                    inputControlsView.invalidate();
-                    return true;
-                }
-                else if (isKeepButtonPressedAfterMinTime() && touchTime != null) {
+                if (isKeepButtonPressedAfterMinTime() && touchTime != null) {
                     selected = (System.currentTimeMillis() - (long)touchTime) > BUTTON_MIN_TIME_TO_KEEP_PRESSED;
                     if (!selected) {
                         handleBindingInputEvent(0, false);
@@ -1429,13 +1371,7 @@ public class ControlElement {
     public boolean cancelTouch() {
         if (currentPointerId == -1) return false;
 
-        if (radialMenuTouchActive || isRadialMenuButton()) {
-            if (radialMenuTouchActive) releaseActiveDirectionalStates();
-            radialMenuTouchActive = false;
-            inputControlsView.handleRadialMenuTouchUp(currentPointerId, false);
-            if (currentPosition != null) currentPosition = null;
-        }
-        else if (type == Type.BUTTON) {
+        if (type == Type.BUTTON) {
             if (currentPointerActivatedButtonBindings) {
                 handleBindingInputEvent(0, false);
                 handleBindingInputEvent(1, false);
