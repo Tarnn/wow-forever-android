@@ -359,14 +359,17 @@ Release builds are signed with `app/keystores/keystore.properties` when it exist
 A build can carry add-ons with it, so a phone gets them without downloading anything:
 
 ```bash
-tools/bundle_addons.py "/path/to/Interface/AddOns/SomeAddon" "/path/to/Interface/AddOns/AnotherAddon"
+tools/bundle_addons.py          # every add-on folder under addons/
 ./gradlew assembleModernRelease
 ```
 
+- `addons/` comes with [RestedXP Guides](https://github.com/RestedXP/RXPGuides) v4.11.40 by RestedXP: the official release, unchanged, under CC BY-NC-SA 4.0 (`addons/RXPGuides/LICENSE`). That license covers the add-on only, not this app.
+- Put add-on folders of your own beside it. Everything else in `addons/` is git-ignored, so they never end up in the repo.
+- Or name folders anywhere, and only those are bundled: `tools/bundle_addons.py "/path/to/Interface/AddOns/SomeAddon"`.
 - Each folder is zipped into the APK, and the app installs it into the game's `Interface/AddOns` at launch.
 - It's installed when it isn't there yet, and again after an app update. A copy you've updated yourself since, from the launcher, is left alone.
-- The bundles are git-ignored, so an add-on of your own never ends up in the repo. `tools/bundle_addons.py --none` removes them again.
-- Releases of this fork bundle none. If your build goes to anyone else, bundle only add-ons whose licenses let you share them.
+- `tools/bundle_addons.py --none` removes the bundles again. A build made without running the script carries none, which is how releases of this fork are built.
+- If your build goes to anyone else, bundle only add-ons whose licenses let you share them.
 
 ### Publishing a release
 

@@ -103,7 +103,9 @@ google-services.json
 # Local agent state and worktrees
 .claude/
 
-# Add-ons bundled into the APK by tools/bundle_addons.py, and the folder it reads by default. Neither is committed:
-# an add-on of your own stays on your computer.
+# Add-ons bundled into the APK by tools/bundle_addons.py, and the folder it reads by default. The bundles are never
+# committed. Of the folder, only RestedXP Guides is (its license allows sharing it): an add-on of your own that you
+# put beside it stays on your computer.
 app/src/main/assets/bundled_addons/
-addons/
+addons/*
+!addons/RXPGuides/

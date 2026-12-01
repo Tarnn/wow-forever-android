@@ -2,11 +2,14 @@
 """Bundles WoW add-ons into the APK, so the app installs them into the game's AddOns folder at launch.
 
 Each add-on folder becomes app/src/main/assets/bundled_addons/<Folder>.zip, which BundledAddons.kt installs with the
-same code as the launcher's Add-on button. The zips are git-ignored: an add-on of your own never ends up in the repo,
-and a build made without running this script bundles nothing.
+same code as the launcher's Add-on button. The zips are git-ignored, and a build made without running this script
+bundles nothing.
+
+addons/ comes with RestedXP Guides (CC BY-NC-SA 4.0, its LICENSE is in its folder). Anything else you put in addons/
+is git-ignored: an add-on of your own never ends up in the repo.
 
 Usage:
-  tools/bundle_addons.py                      bundle every folder under addons/ (git-ignored too)
+  tools/bundle_addons.py                      bundle every add-on folder under addons/
   tools/bundle_addons.py <folder> [<folder>]  bundle these add-on folders, e.g. straight from a WoW install:
       tools/bundle_addons.py "C:/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns/RXPGuides"
   tools/bundle_addons.py --none               remove the bundles again
