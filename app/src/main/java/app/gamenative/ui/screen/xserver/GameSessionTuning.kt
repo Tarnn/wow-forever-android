@@ -5,6 +5,7 @@ import android.app.GameState
 import android.content.Context
 import android.os.Build
 import android.os.PowerManager
+import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -72,11 +73,14 @@ internal fun GameSessionTuning(
 
     fun updateHeatCap() {
         val previous = caps.heatCap
-        val cap = nextHeatCap(previous, heat.status, heat.headroom)
+        val now = SystemClock.elapsedRealtime()
+        val sinceStep = if (heat.steppedAt == 0L) Long.MAX_VALUE else now - heat.steppedAt
+        val cap = nextHeatCap(previous, caps.userCap, heat.status, heat.headroom, sinceStep)
         if (cap == previous) return
+        heat.steppedAt = now
         caps.heatCap = cap
         onCapsChanged()
-        // Under the player's own lower cap the guard's changes nothing, and saying "capped at 45" would be wrong.
+        // A cap above the player's own changes nothing, and saying "capped at 45" then would be wrong.
         if (heatCapChangesFrameRate(caps.userCap, previous, cap)) SnackbarManager.show(heatCapNotice(previous, cap))
     }
 
@@ -168,6 +172,9 @@ internal fun GameSessionTuning(
 private class HeatReadings {
     @Volatile var status = PowerManager.THERMAL_STATUS_NONE
     @Volatile var headroom = Float.NaN
+
+    /** When the heat guard last changed its cap (SystemClock.elapsedRealtime), 0 for never. */
+    @Volatile var steppedAt = 0L
 }
 
 private class FoldHintState {

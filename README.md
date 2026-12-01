@@ -48,7 +48,7 @@ The game is Blizzard's own **Windows ARM64** client, running on the phone itself
 - **Tabletop mode:** half-fold the phone like a small laptop and the game moves above the fold, leaving the bottom half to the sticks.
 
 **Heat, battery and smoothness**
-- **30 FPS by default:** the frame limiter starts at 30, and you can raise it in the in-game menu. Above 30, the **heat guard** steps the frame rate down to 45 and then 30 as the phone heats up, before Samsung's throttling turns it into stutter, and back up as it cools.
+- **30 FPS by default:** the frame limiter starts at 30, and you can raise it in the in-game menu. The **heat guard** steps the frame rate down a notch at a time (24, 20, 15) when the phone is about to run into Samsung's hard throttling, and back up as it cools.
 - **In the background:** the game drops to 10 FPS while you're in another app (to read an authenticator code, say) and stays connected.
 - **Game Booster and game modes:** One UI can recognise the app as a game, which unlocks the Game Booster panel. Tap **Enable Game Booster** on the launcher once, or update the app in-app. Android's battery game mode caps the game at 30 FPS.
 - **Display and Wi-Fi:** low frame caps let the 120 Hz screen drop its refresh rate, and Wi-Fi is kept out of power-save while you play, for fewer lag spikes.
@@ -277,8 +277,9 @@ The Fold is thin, and WoW keeps its GPU busy. The app works with the phone's hea
 - **View distance and shadows:** the launcher sets a short view distance (1200) and no shadows, once, including in a `Config.wtf` that came with your game files from a PC. After that they're yours: change them in WoW's graphics settings and they stay.
 - **Heat guard** (on by default):
   - It watches Android's thermal status and its 10-second heat forecast.
-  - It caps the game at 45 FPS as the phone warms up, and at 30 FPS when it's hot. A steady 30 is smoother than a throttled 60. With the limiter at 30 or lower it has nothing to do.
-  - It lifts the cap step by step as the phone cools, with a short notice each time.
+  - A Fold 7 turns "severe" at a skin temperature of 45°C, and then holds its graphics chip to about a sixth of its speed for as long as the game runs: about 10 FPS. The guard's job is to stay short of that.
+  - When the forecast comes within 1.5°C of it, the guard lowers the frame rate one step, waits 20 seconds, and lowers it again if that wasn't enough. From the default 30 the steps are 24, 20 and 15. From 60 or no limit they start at 45 and 30.
+  - It raises the cap again a step at a time once the phone has cooled, with a short notice each time. In between, it holds: the game settles at the frame rate the phone can keep up.
   - It never raises a lower cap you set yourself.
 - **In the background:** while you're in another app or the screen is off, the game runs at 10 FPS and stays connected to the server.
 - **Game Booster:** once One UI recognises the app as a game, the Game Booster panel works in-game.
