@@ -132,15 +132,19 @@ private const val NEAR_SQUARE_UI_SCALE = 0.64
 internal data class SharpUiBudget(val window: RenderResolution, val renderScale: String)
 
 /**
- * Sharp UI, which is always on: the game window is sized from the next larger budget than [chosen] (720p to 900p,
- * 900p to 1080p), so text and the UI are drawn with more pixels and the interface has more room. RenderScale keeps the
- * 3D world at [chosen]'s height, and FSR 1 upscales it to the window. Null when there's no larger budget up to
- * [limit]: the window is then [chosen]'s own size.
+ * Sharp UI, which is always on: the game window is sized from a larger budget than [chosen], so text and the UI are
+ * drawn with more pixels and the interface has more room. That's the next budget up, and 900p at the least (540p and
+ * 720p to 900p, 900p to 1080p): in a smaller window WoW wouldn't take the UI scale a Fold's inner screen needs (see
+ * [defaultUiScale]). RenderScale keeps the 3D world at [chosen]'s height, and FSR 1 upscales it to the window. Null
+ * when there's no such budget up to [limit]: the window is then [chosen]'s own size.
  */
 internal fun sharpUiBudget(chosen: RenderResolution, limit: RenderResolution): SharpUiBudget? {
-    val window = RenderResolution.entries.getOrNull(chosen.ordinal + 1)?.takeIf { it.ordinal <= limit.ordinal } ?: return null
+    val next = RenderResolution.entries.getOrNull(chosen.ordinal + 1) ?: return null
+    val window = maxOf(next, SHARP_UI_SMALLEST_WINDOW).takeIf { it <= limit } ?: return null
     return SharpUiBudget(window, cvarNumber(budgetHeight(chosen).toDouble() / budgetHeight(window)))
 }
+
+private val SHARP_UI_SMALLEST_WINDOW = RenderResolution.HD_PLUS
 
 /**
  * The launcher's CVars for one launch: Sharp UI's [sharpUiRenderScale] (null when there's no larger window for it), the

@@ -71,7 +71,7 @@ The game is Blizzard's own **Windows ARM64** client, running on the phone itself
 
 | Phone | Status |
 | :--- | :--- |
-| **Galaxy Z Fold 7** (Snapdragon 8 Elite for Galaxy / Adreno 830) | The target device, and the one this fork is played and tested on. It uses the Adreno 8xx profile: Turnip v32 and a 720p pixel budget. |
+| **Galaxy Z Fold 7** (Snapdragon 8 Elite for Galaxy / Adreno 830) | The target device, and the one this fork is played and tested on. It uses the Adreno 8xx profile: Turnip v32, the 3D world at 540p and the game window at 900p. |
 | Galaxy Z Fold 8 | The original project checked that controls keep working when it's folded and unfolded mid-game. |
 | Galaxy Z Fold 6 (Snapdragon 8 Gen 3 for Galaxy / Adreno 750) | Expected to work, with the Adreno 750 profile (900p). |
 | Galaxy Z Fold 5 (Snapdragon 8 Gen 2 for Galaxy / Adreno 740) | Expected to work, with the Adreno 740 profile (1080p). Try 900p if it runs hot. |
@@ -242,10 +242,10 @@ Lay the phone flat and the game fills the screen again.
   - The game logs straight into that region.
   - It's also installed and updated to that region's build, which can differ right after a patch.
   - New installs guess from the phone's country.
-- **Resolution:** the pixel budget the 3D world is rendered at: 720p, 900p or 1080p. It's reshaped for **Fit**.
-  - A Fold 7 defaults to 720p, which runs much smoother on the Adreno 8xx driver.
+- **Resolution:** the pixel budget the 3D world is rendered at: 540p, 720p, 900p or 1080p. It's reshaped for **Fit**.
+  - A Fold 7 defaults to 540p. At 720p it reached Android's "severe" heat level within five minutes, and from there the phone holds its graphics chip to a fraction of its speed. If you've picked a resolution before, yours is kept: choose 540p yourself.
   - A Fold 6 defaults to 900p, and a Fold 5 to 1080p.
-  - **The game window is one size larger** than that (720p to 900p, 900p to 1080p), and FSR upscales the 3D world into it. Text and the UI are drawn sharper, and the interface has more room. This isn't a setting. On Adreno 8xx the window never goes above 900p, since the bundled driver is known to crash at 1080p, so at 900p there the window is 900p too.
+  - **The game window is larger** than that (540p and 720p to 900p, 900p to 1080p), and FSR upscales the 3D world into it. Text and the UI are drawn sharper, and the interface has more room. This isn't a setting. On Adreno 8xx the window never goes above 900p, since the bundled driver is known to crash at 1080p, so at 900p there the window is 900p too.
 - **UI scale:** on the near-square inner screen the launcher sets WoW's UI scale to 0.64, the smallest WoW's own slider goes. In the larger window that gives the interface about the width it has on a 16:9 monitor, so the action bars, micro menu, bags and chat of a layout made on a PC don't overlap. On wider screens it leaves the scale to WoW. Once you pick your own scale in-game, the launcher leaves it alone.
 - **More options:** these apply at the next launch.
   - **Heat guard** (on by default): see [Heat, battery and smoothness](#heat-battery-and-smoothness).
@@ -348,7 +348,7 @@ The app's own updater offers new releases of this fork on the setup screen.
 | :--- | :--- |
 | Tapping the left stick doesn't start auto-run | The tap presses `\`. Bind **Toggle Autorun** to `\` in WoW's key bindings. |
 | A long press doesn't loot or skin | Keep your finger still until the click lands, about a third of a second. Moving it turns the press into a camera drag. |
-| Action bars, bags or chat overlap on the inner screen | Let the launcher set the UI scale: reset WoW's own UI scale slider if you've moved it. If **Resolution** is 900p on a Fold 7, go back to 720p: the game window can't be larger than 900p there, so the interface gets less room. |
+| Action bars, bags or chat overlap on the inner screen | Let the launcher set the UI scale: reset WoW's own UI scale slider if you've moved it. If **Resolution** is 900p on a Fold 7, go back to 540p or 720p: the game window can't be larger than 900p there, so the interface gets less room. |
 | Black bars after folding or unfolding | Tap **Restart to fit**, or set **Fit** to the screen you play on. |
 | The game doesn't continue on the cover screen | Allow WoW Forever under **Settings → Display → Continue apps on cover screen**. |
 | Tabletop mode doesn't kick in | Turn on auto-rotate. Turn the unfolded phone so the fold runs across the screen, and half-fold it. |

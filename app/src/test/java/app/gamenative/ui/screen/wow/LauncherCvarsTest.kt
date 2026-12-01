@@ -61,6 +61,15 @@ class LauncherCvarsTest {
     }
 
     @Test
+    fun sharpUi_keepsThe900pWindowUnderA540pWorld() {
+        // The 3D world is drawn with far fewer pixels, and the UI keeps the window it needs.
+        assertEquals(SharpUiBudget(RenderResolution.HD_PLUS, "0.6"), sharpUiBudget(RenderResolution.QUARTER_HD, RenderResolution.HD_PLUS))
+        assertEquals(SharpUiBudget(RenderResolution.HD_PLUS, "0.6"), sharpUiBudget(RenderResolution.QUARTER_HD, RenderResolution.FULL_HD))
+        // A GPU that can't take a 900p window gets none larger than the world.
+        assertNull(sharpUiBudget(RenderResolution.QUARTER_HD, RenderResolution.HD))
+    }
+
+    @Test
     fun sharpUi_neverPassesTheGpuLimit() {
         // Adreno 8xx: 720p may go to 900p, but 900p stays, since its driver asserts at 1080p.
         assertEquals(RenderResolution.HD_PLUS, sharpUiBudget(RenderResolution.HD, RenderResolution.HD_PLUS)?.window)

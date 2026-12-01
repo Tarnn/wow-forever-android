@@ -1483,7 +1483,7 @@ private object LauncherCvarRecord {
 
 /** The 16:9 render budget, before it's reshaped to the window's aspect ratio. Defaults to the GPU profile's size. */
 enum class RenderResolution(val size: String, val label: String) {
-    HD("1280x720", "720p"), HD_PLUS("1600x900", "900p"), FULL_HD("1920x1080", "1080p");
+    QUARTER_HD("960x540", "540p"), HD("1280x720", "720p"), HD_PLUS("1600x900", "900p"), FULL_HD("1920x1080", "1080p");
 
     companion object {
         private const val KEY_RESOLUTION = "resolution"
@@ -1722,12 +1722,14 @@ private data class GpuProfile(
     companion object {
         fun detect(context: Context) = when {
             // The bundled Turnip v32 is known to hit a driver assertion at 1080p on Adreno 8xx, so Sharp UI, which
-            // sizes the window up a step, never takes it past 900p there.
+            // sizes the window up, never takes it past 900p there.
+            // Defaults to 540p for the 3D world: a Fold 7 at 720p reached its severe thermal status within five
+            // minutes, where it holds the GPU to a fraction of its speed. The window, and so the UI, stays at 900p.
             isAdreno8xxDevice(context) ->
                 GpuProfile(
                     ADRENO_8XX_DRIVER,
                     "noconform,sysmem",
-                    "1280x720",
+                    "960x540",
                     "Adreno 8xx",
                     "Snapdragon 8 Elite / Adreno 8xx",
                     sharpUiLimit = RenderResolution.HD_PLUS,
