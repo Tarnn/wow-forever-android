@@ -45,7 +45,6 @@ class InputControlsProfileCopyTest {
         assertEquals(sourceElement.text, copiedElement.text)
         assertEquals(sourceElement.getBindingComboAt(0), copiedElement.getBindingComboAt(0))
 
-        verify(view).onControlsProfileContentChanged(true)
         verify(view).invalidate()
     }
 }

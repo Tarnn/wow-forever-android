@@ -27,8 +27,6 @@ class PhysicalControllerHandler(
     private val xServer: XServer?,
     private val onOpenNavigationMenu: (() -> Unit)? = null,
     private val onShowKeyboard: (() -> Unit)? = null,
-    private val onGyroModifierChanged: ((Any, Boolean) -> Unit)? = null,
-    private val gyroStickMixer: ((Binding, Boolean, Float, Int) -> Float)? = null,
     private val gamepadStateSender: (GamepadState?) -> Unit = { state ->
         xServer?.winHandler?.let { winHandler ->
             winHandler.sendGamepadState()
@@ -61,7 +59,6 @@ class PhysicalControllerHandler(
     private val activeAxisBindings = mutableSetOf<PhysicalInputSource>()
     private val activeButtonBindings = mutableMapOf<PhysicalInputSource, BindingCombo>()
     private val activeTriggerBindings = mutableMapOf<PhysicalInputSource, BindingCombo>()
-    private val activeGyroModifierSources = mutableSetOf<PhysicalInputSource>()
 
     // Tracks whether SHOW_KEYBOARD is currently held, so onShowKeyboard fires once per press (rising edge only)
     private var showKeyboardPressed = false
@@ -109,7 +106,6 @@ class PhysicalControllerHandler(
     fun setProfile(profile: ControlsProfile?) {
         releaseActiveBindings(activeButtonBindings)
         releaseActiveBindings(activeTriggerBindings, fromMotion = true)
-        releaseGyroModifierSources()
         releaseActiveAxes()
         clearMouseMoveContributions()
         clearScrollRepeats()
@@ -124,7 +120,6 @@ class PhysicalControllerHandler(
     fun cleanup() {
         releaseActiveBindings(activeButtonBindings)
         releaseActiveBindings(activeTriggerBindings, fromMotion = true)
-        releaseGyroModifierSources()
         releaseActiveAxes()
         clearMouseMoveContributions()
         clearScrollRepeats()
@@ -136,7 +131,6 @@ class PhysicalControllerHandler(
         releaseActiveBindings(activeButtonBindings, deviceId)
         releaseActiveBindings(activeTriggerBindings, deviceId, fromMotion = true)
         releaseActiveAxes(deviceId = deviceId)
-        releaseGyroModifierSources(deviceId)
         mouseMoveContributions.keys.removeAll { it.deviceId == deviceId }
         recalculateMouseMoveOffset()
         sendGamepadState()
@@ -566,11 +560,6 @@ class PhysicalControllerHandler(
     ) {
         if (binding == Binding.NONE) return
 
-        if (binding == Binding.GYRO_MODIFIER) {
-            setGyroModifierPressed(sourceDeviceId, sourceKeyCode, sourceController, isActionDown)
-            return
-        }
-
         if (binding.isGamepad) {
             val winHandler = xServer?.winHandler
             val state = profile?.gamepadState
@@ -595,20 +584,16 @@ class PhysicalControllerHandler(
                 else {
                     when (binding) {
                         Binding.GAMEPAD_LEFT_THUMB_UP, Binding.GAMEPAD_LEFT_THUMB_DOWN -> {
-                            state.thumbLY = gyroStickMixer?.invoke(binding, isActionDown, offset, sourceKeyCode)
-                                ?: if (isActionDown) offset else 0f
+                            state.thumbLY = if (isActionDown) offset else 0f
                         }
                         Binding.GAMEPAD_LEFT_THUMB_LEFT, Binding.GAMEPAD_LEFT_THUMB_RIGHT -> {
-                            state.thumbLX = gyroStickMixer?.invoke(binding, isActionDown, offset, sourceKeyCode)
-                                ?: if (isActionDown) offset else 0f
+                            state.thumbLX = if (isActionDown) offset else 0f
                         }
                         Binding.GAMEPAD_RIGHT_THUMB_UP, Binding.GAMEPAD_RIGHT_THUMB_DOWN -> {
-                            state.thumbRY = gyroStickMixer?.invoke(binding, isActionDown, offset, sourceKeyCode)
-                                ?: if (isActionDown) offset else 0f
+                            state.thumbRY = if (isActionDown) offset else 0f
                         }
                         Binding.GAMEPAD_RIGHT_THUMB_LEFT, Binding.GAMEPAD_RIGHT_THUMB_RIGHT -> {
-                            state.thumbRX = gyroStickMixer?.invoke(binding, isActionDown, offset, sourceKeyCode)
-                                ?: if (isActionDown) offset else 0f
+                            state.thumbRX = if (isActionDown) offset else 0f
                         }
                         Binding.GAMEPAD_DPAD_UP  -> {
                             state.dpad[0] = isActionDown
@@ -688,21 +673,6 @@ class PhysicalControllerHandler(
         }
     }
 
-    private fun setGyroModifierPressed(
-        sourceDeviceId: Int,
-        sourceKeyCode: Int,
-        sourceController: ExternalController?,
-        pressed: Boolean,
-    ) {
-        val source = physicalInputSource(sourceDeviceId, sourceKeyCode, sourceController)
-        val changed = if (pressed) {
-            activeGyroModifierSources.add(source)
-        } else {
-            activeGyroModifierSources.remove(source)
-        }
-        if (changed) onGyroModifierChanged?.invoke(source, pressed)
-    }
-
     private fun physicalInputSource(
         sourceDeviceId: Int,
         sourceKeyCode: Int,
@@ -714,15 +684,6 @@ class PhysicalControllerHandler(
             sourceController?.deviceId ?: UNKNOWN_DEVICE_ID
         }
         return PhysicalInputSource(resolvedDeviceId, sourceKeyCode)
-    }
-
-    private fun releaseGyroModifierSources(deviceId: Int? = null) {
-        activeGyroModifierSources.toList().forEach { source ->
-            if (deviceId == null || source.deviceId == deviceId) {
-                activeGyroModifierSources.remove(source)
-                onGyroModifierChanged?.invoke(source, false)
-            }
-        }
     }
 
 }

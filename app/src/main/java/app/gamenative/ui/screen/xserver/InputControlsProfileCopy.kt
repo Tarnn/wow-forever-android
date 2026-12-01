@@ -12,7 +12,6 @@ internal fun copyInputControlsProfileElements(
     sourceProfile.loadElements(view)
     targetProfile.elements.toList().forEach(targetProfile::removeElement)
     sourceProfile.elements.forEach { targetProfile.addElement(it.copyForView(view)) }
-    view.onControlsProfileContentChanged(true)
     view.invalidate()
 }
 

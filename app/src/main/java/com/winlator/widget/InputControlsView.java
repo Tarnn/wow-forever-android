@@ -31,7 +31,6 @@ import androidx.compose.ui.input.pointer.PointerIcon;
 import androidx.core.graphics.ColorUtils;
 
 import app.gamenative.R;
-import app.gamenative.data.GyroSettings;
 import com.winlator.inputcontrols.Binding;
 import com.winlator.inputcontrols.BindingCombo;
 import com.winlator.inputcontrols.ControlElement;
@@ -40,7 +39,6 @@ import com.winlator.inputcontrols.ExternalController;
 import com.winlator.inputcontrols.ExternalControllerBinding;
 import com.winlator.inputcontrols.GamepadState;
 import com.winlator.math.Mathf;
-import com.winlator.winhandler.MouseEventFlags;
 import com.winlator.winhandler.WinHandler;
 import com.winlator.xserver.Pointer;
 import com.winlator.xserver.XServer;
@@ -85,8 +83,9 @@ public class InputControlsView extends View {
     private float offsetY;
     private ControlElement selectedElement;
     private ControlsProfile profile;
-    // Retained while the overlay controls are hidden so gyro can keep targeting the active gamepad.
-    private ControlsProfile gyroProfile;
+    // The profile last set, kept while the overlay controls are hidden (profile is null), so a switch to another
+    // profile knows whose sticks to release.
+    private ControlsProfile lastProfile;
     private float overlayOpacity = DEFAULT_OVERLAY_OPACITY;
     private TouchpadView touchpadView;
     private XServer xServer;
@@ -128,19 +127,6 @@ public class InputControlsView extends View {
         }
     }
 
-    private final GyroController gyroController;
-    private volatile boolean gyroEnabled;
-    private volatile int gyroMode = GyroSettings.MODE_DISABLED;
-    private volatile boolean gyroActive;
-    private float baseThumbLX;
-    private float baseThumbLY;
-    private float baseThumbRX;
-    private float baseThumbRY;
-    private float gyroThumbLX;
-    private float gyroThumbLY;
-    private float gyroThumbRX;
-    private float gyroThumbRY;
-
     // Callback invoked when the SHOW_KEYBOARD binding is triggered
     private Runnable showKeyboardCallback;
     // Tracks whether SHOW_KEYBOARD is currently held, so the callback fires once per press (rising edge only)
@@ -149,23 +135,6 @@ public class InputControlsView extends View {
     @SuppressLint("ResourceType")
     public InputControlsView(Context context) {
         super(context);
-        gyroController = new GyroController(context, new GyroController.Listener() {
-            @Override
-            public void onGyroMouseDelta(int x, int y) {
-                updateGyroMouse(x, y);
-            }
-
-            @Override
-            public void onGyroStick(float x, float y, boolean rightStick) {
-                updateGyroStick(rightStick, x, y);
-            }
-
-            @Override
-            public void onGyroActiveChanged(boolean active) {
-                gyroActive = active;
-                postInvalidateOnAnimation();
-            }
-        });
         lookThroughTouchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
         setClickable(true);
         setFocusable(true);
@@ -182,7 +151,6 @@ public class InputControlsView extends View {
     public void setEditMode(boolean editMode) {
         if (this.editMode != editMode) cancelTouchRouting();
         this.editMode = editMode;
-        gyroController.setEditMode(editMode);
         invalidate(); // Trigger redraw to show/hide grid background immediately
     }
 
@@ -358,57 +326,27 @@ public class InputControlsView extends View {
     private void setProfileInternal(ControlsProfile profile, boolean preserveOverlayVisibility) {
         cancelTouchRouting();
 
-        final boolean profileChanged;
-        final boolean overlayProfileVisible;
         synchronized (this) {
-            profileChanged = this.gyroProfile != profile;
-            overlayProfileVisible = this.profile != null;
-        }
-
-        // Gyro callbacks acquire this view's monitor, so stop them before taking it below.
-        if (profileChanged) {
-            gyroController.setHasProfile(false);
-            gyroController.clearModifierSources();
-        }
-
-        synchronized (this) {
-            if (profileChanged) resetThumbContributions();
+            final boolean profileChanged = this.lastProfile != profile;
+            final boolean overlayProfileVisible = this.profile != null;
+            if (profileChanged) releaseOutgoingProfileSticks();
             if (profile != null) {
                 this.profile = preserveOverlayVisibility && !overlayProfileVisible ? null : profile;
-                this.gyroProfile = profile;
-                GamepadState state = profile.getGamepadState();
-                baseThumbLX = Mathf.clamp(state.thumbLX - gyroThumbLX, -1f, 1f);
-                baseThumbLY = Mathf.clamp(state.thumbLY - gyroThumbLY, -1f, 1f);
-                baseThumbRX = Mathf.clamp(state.thumbRX - gyroThumbRX, -1f, 1f);
-                baseThumbRY = Mathf.clamp(state.thumbRY - gyroThumbRY, -1f, 1f);
+                this.lastProfile = profile;
                 deselectAllElements();
             }
             else {
                 this.profile = null;
-                this.gyroProfile = null;
+                this.lastProfile = null;
             }
         }
-
-        onControlsProfileContentChanged(profileChanged);
-        gyroController.setHasProfile(profile != null);
     }
 
-    /** Hides the controls profile from drawing without disabling per-game gyro input. */
+    /** Hides the controls profile from drawing; the profile stays remembered for the next switch. */
     public void hideProfileForOverlay() {
         cancelTouchRouting();
         synchronized (this) {
             this.profile = null;
-        }
-    }
-
-    /** Re-evaluates latched gyro activation after the active profile is edited in place. */
-    public void onControlsProfileContentChanged(boolean profileContentReplaced) {
-        final ControlsProfile currentProfile;
-        synchronized (this) {
-            currentProfile = gyroProfile;
-        }
-        if (profileContentReplaced || !GyroBindingInspector.hasModifierBinding(currentProfile)) {
-            gyroController.resetActivationState();
         }
     }
 
@@ -418,54 +356,6 @@ public class InputControlsView extends View {
 
     public void setShowTouchscreenControls(boolean showTouchscreenControls) {
         this.showTouchscreenControls = showTouchscreenControls;
-    }
-
-    public boolean isGyroAvailable() {
-        return gyroController.isAvailable();
-    }
-
-    public boolean isGyroTiltAvailable() {
-        return gyroController.isTiltAvailable();
-    }
-
-    public boolean isGyroActive() {
-        return gyroActive;
-    }
-
-    public boolean isGyroEnabled() {
-        return gyroEnabled;
-    }
-
-    public synchronized boolean hasGyroControlAssigned(int activationMode) {
-        ControlsProfile profile = gyroProfile;
-        if (profile != null && !profile.isElementsLoaded() && getWidth() > 0 && getHeight() > 0) {
-            profile.loadElements(this);
-        }
-        return GyroBindingInspector.hasUsableBinding(profile, activationMode);
-    }
-
-    public void setGyroSettings(GyroSettings settings) {
-        if (settings == null) return;
-        GyroSettings normalized = settings.normalized();
-        gyroMode = normalized.getMode();
-        gyroEnabled = gyroMode != GyroSettings.MODE_DISABLED;
-        gyroController.setSettings(normalized);
-    }
-
-    public void setGyroModifierPressed(Object source, boolean pressed) {
-        if (source != null) gyroController.setModifierPressed(source, pressed);
-    }
-
-    public void setGyroOverlaySuppressed(boolean suppressed) {
-        gyroController.setOverlaySuppressed(suppressed);
-    }
-
-    public void setGyroGameplayActive(boolean active) {
-        gyroController.setGameplayActive(active);
-    }
-
-    public void setGyroForeground(boolean foreground) {
-        gyroController.setForeground(foreground);
     }
 
     public int getPrimaryColor() {
@@ -521,7 +411,6 @@ public class InputControlsView extends View {
     @Override
     protected void onDetachedFromWindow() {
         cancelTouchRouting();
-        gyroController.onDetachedFromWindow();
         if (mouseMoveTimer != null) {
             mouseMoveTimer.cancel();
             // A cancelled Timer can't be rescheduled: clear it, so a later reattach (e.g. the layout rebuilt after a
@@ -529,12 +418,6 @@ public class InputControlsView extends View {
             mouseMoveTimer = null;
         }
         super.onDetachedFromWindow();
-    }
-
-    @Override
-    protected void onAttachedToWindow() {
-        super.onAttachedToWindow();
-        gyroController.onAttachedToWindow();
     }
 
     public int getMaxHeight() {
@@ -843,36 +726,32 @@ public class InputControlsView extends View {
     }
 
     public void handleInputEvent(Binding binding, boolean isActionDown) {
-        handleInputEvent(binding, isActionDown, 0, binding);
+        handleInputEvent(binding, isActionDown, 0);
     }
 
     public void handleInputEvent(BindingCombo bindingCombo, boolean isActionDown) {
-        handleInputEvent(bindingCombo, isActionDown, 0, bindingCombo);
+        handleInputEvent(bindingCombo, isActionDown, 0);
     }
 
     public void handleInputEvent(BindingCombo bindingCombo, boolean isActionDown, float offset) {
-        handleInputEvent(bindingCombo, isActionDown, offset, bindingCombo);
-    }
-
-    public void handleInputEvent(BindingCombo bindingCombo, boolean isActionDown, float offset, Object source) {
         if (bindingCombo == null || bindingCombo.isEmpty()) return;
         // One press, one action: a sequence saved before the mode was hidden presses only its first binding.
         bindingCombo = bindingCombo.withoutSequence();
 
         if (isGamepadChord(bindingCombo)) {
-            handleGamepadChord(bindingCombo, isActionDown, offset, source);
+            handleGamepadChord(bindingCombo, isActionDown, offset);
             return;
         }
 
         if (isActionDown) {
             for (Binding binding : bindingCombo.getBindings()) {
-                handleInputEvent(binding, true, offset, source);
+                handleInputEvent(binding, true, offset);
             }
         }
         else {
             List<Binding> bindings = bindingCombo.getBindings();
             for (int i = bindings.size() - 1; i >= 0; i--) {
-                handleInputEvent(bindings.get(i), false, offset, source);
+                handleInputEvent(bindings.get(i), false, offset);
             }
         }
     }
@@ -899,7 +778,7 @@ public class InputControlsView extends View {
      * and on release the button before the modifier. A tap that ends before the button went down still sends the
      * whole chord.
      */
-    private void handleGamepadChord(BindingCombo chord, boolean isActionDown, float offset, Object source) {
+    private void handleGamepadChord(BindingCombo chord, boolean isActionDown, float offset) {
         if (isActionDown) {
             GamepadChord previous = activeGamepadChords.get(chord);
             if (previous != null) {
@@ -916,31 +795,31 @@ public class InputControlsView extends View {
             final GamepadChord state = new GamepadChord();
             activeGamepadChords.put(chord, state);
             for (Binding binding : chord.getBindings()) {
-                if (isGamepadModifier(binding)) handleInputEvent(binding, true, offset, source);
+                if (isGamepadModifier(binding)) handleInputEvent(binding, true, offset);
             }
             commitGamepadState();
             gamepadTimingHandler.postDelayed(() -> {
                 if (activeGamepadChords.get(chord) != state) return;
                 for (Binding binding : chord.getBindings()) {
-                    if (!isGamepadModifier(binding)) handleInputEvent(binding, true, offset, source);
+                    if (!isGamepadModifier(binding)) handleInputEvent(binding, true, offset);
                 }
                 commitGamepadState();
                 state.buttonsDown = true;
-                if (state.released) releaseGamepadChord(chord, state, source);
+                if (state.released) releaseGamepadChord(chord, state);
             }, GAMEPAD_MODIFIER_LEAD_MS);
         }
         else {
             GamepadChord state = activeGamepadChords.get(chord);
             if (state == null || state.released) return;
             state.released = true;
-            if (state.buttonsDown) releaseGamepadChord(chord, state, source);
+            if (state.buttonsDown) releaseGamepadChord(chord, state);
         }
     }
 
-    private void releaseGamepadChord(BindingCombo chord, GamepadChord state, Object source) {
+    private void releaseGamepadChord(BindingCombo chord, GamepadChord state) {
         List<Binding> bindings = chord.getBindings();
         for (int i = bindings.size() - 1; i >= 0; i--) {
-            if (!isGamepadModifier(bindings.get(i))) handleInputEvent(bindings.get(i), false, 0, source);
+            if (!isGamepadModifier(bindings.get(i))) handleInputEvent(bindings.get(i), false, 0);
         }
         commitGamepadState();
         // The buttons stay down at least GAMEPAD_MIN_PRESS_MS; the modifiers go up after them.
@@ -948,7 +827,7 @@ public class InputControlsView extends View {
             if (activeGamepadChords.get(chord) != state) return;
             activeGamepadChords.remove(chord);
             for (int i = bindings.size() - 1; i >= 0; i--) {
-                if (isGamepadModifier(bindings.get(i))) handleInputEvent(bindings.get(i), false, 0, source);
+                if (isGamepadModifier(bindings.get(i))) handleInputEvent(bindings.get(i), false, 0);
             }
             commitGamepadState();
         }, GAMEPAD_MIN_PRESS_MS + GAMEPAD_MODIFIER_LEAD_MS);
@@ -971,16 +850,7 @@ public class InputControlsView extends View {
     }
 
     public void handleInputEvent(Binding binding, boolean isActionDown, float offset) {
-        handleInputEvent(binding, isActionDown, offset, binding);
-    }
-
-    public void handleInputEvent(Binding binding, boolean isActionDown, float offset, Object source) {
         if (binding == null || binding == Binding.NONE) return;
-
-        if (binding == Binding.GYRO_MODIFIER) {
-            setGyroModifierPressed(source, isActionDown);
-            return;
-        }
 
         if (binding.isGamepad()) {
             if (!binding.isGamepadAxis() && holdGamepadRelease(binding, isActionDown)) return;
@@ -1083,16 +953,16 @@ public class InputControlsView extends View {
                 state.setPressed(buttonIdx, isActionDown);
         }
         else if (binding == Binding.GAMEPAD_LEFT_THUMB_UP || binding == Binding.GAMEPAD_LEFT_THUMB_DOWN) {
-            state.thumbLY = updateBaseStickAndGetMixedValue(binding, isActionDown, offset);
+            state.thumbLY = isActionDown ? offset : 0f;
         }
         else if (binding == Binding.GAMEPAD_LEFT_THUMB_LEFT || binding == Binding.GAMEPAD_LEFT_THUMB_RIGHT) {
-            state.thumbLX = updateBaseStickAndGetMixedValue(binding, isActionDown, offset);
+            state.thumbLX = isActionDown ? offset : 0f;
         }
         else if (binding == Binding.GAMEPAD_RIGHT_THUMB_UP || binding == Binding.GAMEPAD_RIGHT_THUMB_DOWN) {
-            state.thumbRY = updateBaseStickAndGetMixedValue(binding, isActionDown, offset);
+            state.thumbRY = isActionDown ? offset : 0f;
         }
         else if (binding == Binding.GAMEPAD_RIGHT_THUMB_LEFT || binding == Binding.GAMEPAD_RIGHT_THUMB_RIGHT) {
-            state.thumbRX = updateBaseStickAndGetMixedValue(binding, isActionDown, offset);
+            state.thumbRX = isActionDown ? offset : 0f;
         }
         else if (binding == Binding.GAMEPAD_DPAD_UP || binding == Binding.GAMEPAD_DPAD_RIGHT ||
                  binding == Binding.GAMEPAD_DPAD_DOWN || binding == Binding.GAMEPAD_DPAD_LEFT) {
@@ -1105,186 +975,9 @@ public class InputControlsView extends View {
         }
     }
 
-    /** Records a non-gyro stick contribution and returns it blended with the gyro value. */
-    public synchronized float updateBaseStickAndGetMixedValue(Binding binding, boolean isActionDown, float offset) {
-        float base;
-        float gyro;
-        switch (binding) {
-            case GAMEPAD_LEFT_THUMB_UP:
-            case GAMEPAD_LEFT_THUMB_DOWN:
-                baseThumbLY = updateBaseAxis(baseThumbLY, binding == Binding.GAMEPAD_LEFT_THUMB_UP,
-                        isActionDown, offset);
-                base = baseThumbLY;
-                gyro = gyroThumbLY;
-                break;
-            case GAMEPAD_LEFT_THUMB_LEFT:
-            case GAMEPAD_LEFT_THUMB_RIGHT:
-                baseThumbLX = updateBaseAxis(baseThumbLX, binding == Binding.GAMEPAD_LEFT_THUMB_LEFT,
-                        isActionDown, offset);
-                base = baseThumbLX;
-                gyro = gyroThumbLX;
-                break;
-            case GAMEPAD_RIGHT_THUMB_UP:
-            case GAMEPAD_RIGHT_THUMB_DOWN:
-                baseThumbRY = updateBaseAxis(baseThumbRY, binding == Binding.GAMEPAD_RIGHT_THUMB_UP,
-                        isActionDown, offset);
-                base = baseThumbRY;
-                gyro = gyroThumbRY;
-                break;
-            case GAMEPAD_RIGHT_THUMB_LEFT:
-            case GAMEPAD_RIGHT_THUMB_RIGHT:
-                baseThumbRX = updateBaseAxis(baseThumbRX, binding == Binding.GAMEPAD_RIGHT_THUMB_LEFT,
-                        isActionDown, offset);
-                base = baseThumbRX;
-                gyro = gyroThumbRX;
-                break;
-            default:
-                return 0f;
-        }
-        return isGyroStickTarget(binding)
-                ? Mathf.clamp(base + gyro, -1f, 1f)
-                : (isActionDown ? offset : 0f);
-    }
-
-    /** Records a physical stick contribution using the source axis' raw direction. */
-    public synchronized float updatePhysicalStickAndGetMixedValue(
-            Binding binding, boolean isActionDown, float offset, int sourceKeyCode) {
-        float base;
-        float gyro;
-        switch (binding) {
-            case GAMEPAD_LEFT_THUMB_UP:
-            case GAMEPAD_LEFT_THUMB_DOWN:
-                baseThumbLY = updatePhysicalBaseAxis(baseThumbLY, isActionDown, offset, sourceKeyCode);
-                base = baseThumbLY;
-                gyro = gyroThumbLY;
-                break;
-            case GAMEPAD_LEFT_THUMB_LEFT:
-            case GAMEPAD_LEFT_THUMB_RIGHT:
-                baseThumbLX = updatePhysicalBaseAxis(baseThumbLX, isActionDown, offset, sourceKeyCode);
-                base = baseThumbLX;
-                gyro = gyroThumbLX;
-                break;
-            case GAMEPAD_RIGHT_THUMB_UP:
-            case GAMEPAD_RIGHT_THUMB_DOWN:
-                baseThumbRY = updatePhysicalBaseAxis(baseThumbRY, isActionDown, offset, sourceKeyCode);
-                base = baseThumbRY;
-                gyro = gyroThumbRY;
-                break;
-            case GAMEPAD_RIGHT_THUMB_LEFT:
-            case GAMEPAD_RIGHT_THUMB_RIGHT:
-                baseThumbRX = updatePhysicalBaseAxis(baseThumbRX, isActionDown, offset, sourceKeyCode);
-                base = baseThumbRX;
-                gyro = gyroThumbRX;
-                break;
-            default:
-                return 0f;
-        }
-        return isGyroStickTarget(binding)
-                ? Mathf.clamp(base + gyro, -1f, 1f)
-                : (isActionDown ? offset : 0f);
-    }
-
-    private static float updateBaseAxis(float current, boolean negativeDirection, boolean isActionDown, float offset) {
-        if (isActionDown) return offset;
-        if (current == 0f) return 0f;
-        boolean currentIsNegative = current < 0f;
-        return currentIsNegative == negativeDirection ? 0f : current;
-    }
-
-    public static float updatePhysicalBaseAxis(float current, boolean isActionDown, float offset, int sourceKeyCode) {
-        if (isActionDown) return offset;
-        if (current == 0f) return 0f;
-        int sourceDirection = getPhysicalSourceDirection(sourceKeyCode);
-        if (sourceDirection == 0) return 0f;
-        return (current < 0f) == (sourceDirection < 0) ? 0f : current;
-    }
-
-    private static int getPhysicalSourceDirection(int sourceKeyCode) {
-        switch (sourceKeyCode) {
-            case ExternalControllerBinding.AXIS_X_NEGATIVE:
-            case ExternalControllerBinding.AXIS_Y_POSITIVE:
-            case ExternalControllerBinding.AXIS_Z_NEGATIVE:
-            case ExternalControllerBinding.AXIS_RZ_POSITIVE:
-            case KeyEvent.KEYCODE_DPAD_LEFT:
-            case KeyEvent.KEYCODE_DPAD_UP:
-                return -1;
-            case ExternalControllerBinding.AXIS_X_POSITIVE:
-            case ExternalControllerBinding.AXIS_Y_NEGATIVE:
-            case ExternalControllerBinding.AXIS_Z_POSITIVE:
-            case ExternalControllerBinding.AXIS_RZ_NEGATIVE:
-            case KeyEvent.KEYCODE_DPAD_RIGHT:
-            case KeyEvent.KEYCODE_DPAD_DOWN:
-                return 1;
-            default:
-                return 0;
-        }
-    }
-
-    private boolean isGyroStickTarget(Binding binding) {
-        if (gyroMode == GyroSettings.MODE_LEFT_STICK) {
-            return binding == Binding.GAMEPAD_LEFT_THUMB_UP
-                    || binding == Binding.GAMEPAD_LEFT_THUMB_RIGHT
-                    || binding == Binding.GAMEPAD_LEFT_THUMB_DOWN
-                    || binding == Binding.GAMEPAD_LEFT_THUMB_LEFT;
-        }
-        if (gyroMode == GyroSettings.MODE_RIGHT_STICK) {
-            return binding == Binding.GAMEPAD_RIGHT_THUMB_UP
-                    || binding == Binding.GAMEPAD_RIGHT_THUMB_RIGHT
-                    || binding == Binding.GAMEPAD_RIGHT_THUMB_DOWN
-                    || binding == Binding.GAMEPAD_RIGHT_THUMB_LEFT;
-        }
-        return false;
-    }
-
-    private void updateGyroMouse(int x, int y) {
-        if (xServer == null || (x == 0 && y == 0)) return;
-        if (xServer.isRelativeMouseMovement()) {
-            xServer.getWinHandler().mouseEvent(MouseEventFlags.MOVE, x, y, 0);
-        }
-        else {
-            xServer.injectPointerMoveDelta(x, y);
-        }
-    }
-
-    private synchronized void updateGyroStick(boolean rightStick, float x, float y) {
-        if (gyroProfile == null) return;
-        GamepadState state = gyroProfile.getGamepadState();
-        final float mixedX;
-        final float mixedY;
-        if (rightStick) {
-            gyroThumbRX = x;
-            gyroThumbRY = y;
-            mixedX = Mathf.clamp(baseThumbRX + gyroThumbRX, -1f, 1f);
-            mixedY = Mathf.clamp(baseThumbRY + gyroThumbRY, -1f, 1f);
-        }
-        else {
-            gyroThumbLX = x;
-            gyroThumbLY = y;
-            mixedX = Mathf.clamp(baseThumbLX + gyroThumbLX, -1f, 1f);
-            mixedY = Mathf.clamp(baseThumbLY + gyroThumbLY, -1f, 1f);
-        }
-        if (!state.updateThumbstick(rightStick, mixedX, mixedY)) return;
-
-        WinHandler winHandler = xServer != null ? xServer.getWinHandler() : null;
-        if (winHandler != null) {
-            ExternalController controller = winHandler.getCurrentController();
-            if (controller != null) controller.state.copyThumbstick(state, rightStick);
-            winHandler.sendGamepadState();
-            winHandler.sendVirtualGamepadState(state);
-        }
-    }
-
-    private synchronized void resetThumbContributions() {
-        ControlsProfile outgoingProfile = gyroProfile;
-        baseThumbLX = 0f;
-        baseThumbLY = 0f;
-        baseThumbRX = 0f;
-        baseThumbRY = 0f;
-        gyroThumbLX = 0f;
-        gyroThumbLY = 0f;
-        gyroThumbRX = 0f;
-        gyroThumbRY = 0f;
-
+    /** Centres the sticks of the profile being replaced, so none is left held in its gamepad state. */
+    private synchronized void releaseOutgoingProfileSticks() {
+        ControlsProfile outgoingProfile = lastProfile;
         if (outgoingProfile == null) return;
         GamepadState state = outgoingProfile.getGamepadState();
         state.thumbLX = 0f;

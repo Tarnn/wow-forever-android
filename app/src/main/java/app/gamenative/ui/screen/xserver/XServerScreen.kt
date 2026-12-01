@@ -93,7 +93,6 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.gamenative.PluviaApp
 import app.gamenative.PrefManager
-import app.gamenative.data.GyroSettings
 import app.gamenative.events.AndroidEvent
 import app.gamenative.ui.enums.Orientation
 import java.util.EnumSet
@@ -453,13 +452,6 @@ private fun buildEssentialProcessAllowlist(): Set<String> {
     return (essentialServices + CORE_WINE_PROCESSES).toSet()
 }
 
-@Composable
-private fun SyncGyroOverlaySuppression(suppressed: Boolean, viewKey: XServerRendererView?) {
-    LaunchedEffect(suppressed, viewKey) {
-        PluviaApp.inputControlsView?.setGyroOverlaySuppressed(suppressed)
-    }
-}
-
 // TODO logs in composables are 'unstable' which can cause recomposition (performance issues)
 
 @Composable
@@ -647,14 +639,6 @@ fun XServerScreen(
     var fpsLimiterTarget by rememberSaveable(container.id) { mutableIntStateOf(initialFpsLimiterTarget(container)) }
     // The caps the app applies by itself (background, heat guard, battery game mode): see GameSessionTuning.
     val autoCaps = remember { AutomaticFrameCaps() }
-
-    val gyroOverlaySuppressed = showQuickMenu || keepPausedForEditor || showElementEditor ||
-        showPhysicalControllerDialog || showTouchGestureDialog ||
-        isEditMode
-    SyncGyroOverlaySuppression(
-        suppressed = gyroOverlaySuppressed,
-        viewKey = xServerView,
-    )
 
     // LSFG tab in QuickMenu only visible when enabled in container settings
     val isLsfgAvailable = LsfgQuickMenuHelper.isAvailable(container)
@@ -932,7 +916,6 @@ fun XServerScreen(
 
     fun clearOverlayPauseState() {
         PluviaApp.isOverlayPaused = false
-        PluviaApp.inputControlsView?.setGyroGameplayActive(true)
     }
 
     fun pauseForOverlayIfAllowed() {
@@ -942,7 +925,6 @@ fun XServerScreen(
         }
         PluviaApp.xEnvironment?.onPause()
         PluviaApp.isOverlayPaused = true
-        PluviaApp.inputControlsView?.setGyroGameplayActive(false)
     }
 
     fun resumeIfAllowedAfterOverlay() {
@@ -1715,9 +1697,6 @@ fun XServerScreen(
         } else {
             fun syncRendererToCurrentLifecycleState() {
                 val lifecycleState = lifecycleOwner.lifecycle.currentState
-                if (lifecycleState == Lifecycle.State.DESTROYED) {
-                    PluviaApp.inputControlsView?.setGyroForeground(false)
-                }
                 if (!currentXServerViewAsView.isAttachedToWindow) return
 
                 when {
@@ -1726,12 +1705,10 @@ fun XServerScreen(
                     }
                     lifecycleState.isAtLeast(Lifecycle.State.RESUMED) -> {
                         Timber.d("Synchronizing XServerView renderer to current resumed lifecycle state")
-                        PluviaApp.inputControlsView?.setGyroForeground(true)
                         currentXServerView.onResume()
                     }
                     else -> {
                         Timber.d("Synchronizing XServerView renderer to current paused lifecycle state")
-                        PluviaApp.inputControlsView?.setGyroForeground(false)
                         currentXServerView.onPause()
                     }
                 }
@@ -2389,8 +2366,6 @@ fun XServerScreen(
                 // Configure InputControlsView
                 setXServer(xServerView.getxServer())
                 setTouchpadView(PluviaApp.touchpadView)
-                setGyroSettings(GyroSettings.fromContainer(container))
-                setGyroOverlaySuppressed(gyroOverlaySuppressed)
 
                 // Load profile for this container
                 val manager = PluviaApp.inputControlsManager
@@ -2434,12 +2409,6 @@ fun XServerScreen(
                         gameBack,
                         onShowKeyboard = {
                             PluviaApp.inputControlsView?.triggerShowKeyboard()
-                        },
-                        onGyroModifierChanged = { source, pressed ->
-                            setGyroModifierPressed(source, pressed)
-                        },
-                        gyroStickMixer = { binding, isDown, offset, sourceKeyCode ->
-                            updatePhysicalStickAndGetMixedValue(binding, isDown, offset, sourceKeyCode)
                         },
                     )
 
@@ -2622,7 +2591,6 @@ fun XServerScreen(
             }
         },
         onRelease = { view ->
-            PluviaApp.inputControlsView?.setGyroForeground(false)
             gameRoot = null
             removePerformanceHud()
             performanceHudHost = null
@@ -2699,7 +2667,6 @@ fun XServerScreen(
                 onSave = {
                     // Save profile changes
                     PluviaApp.inputControlsView?.profile?.save()
-                    PluviaApp.inputControlsView?.onControlsProfileContentChanged(false)
                     // Clear snapshot since changes were accepted
                     elementPositionsSnapshot = emptyMap()
                     // Exit edit mode
@@ -2938,8 +2905,8 @@ fun XServerScreen(
                             profile.save()
                             profile.loadControllers()
 
-                            // Keep gyro and binding inspection on the reloaded profile without
-                            // unintentionally showing controls that were hidden for a controller.
+                            // Keep the reloaded profile on the view without unintentionally showing
+                            // controls that were hidden for a controller.
                             PluviaApp.inputControlsView?.setProfilePreservingOverlayVisibility(profile)
                             physicalControllerHandler?.setProfile(profile)
                             showPhysicalControllerDialog = false
