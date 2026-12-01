@@ -97,6 +97,8 @@ import org.json.JSONObject
 import timber.log.Timber
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.time.LocalDate
 
 object WoWLauncherState {
@@ -234,6 +236,8 @@ fun WoWForeverScreen(
 
     suspend fun fetchVersionStatus() {
         isCheckingVersion = true
+        // Not the last check's result while this one runs.
+        versionCheckFailed = false
         val checked = region
         val status = withContext(Dispatchers.IO) { WowClientDownloader.checkVersion(File(gamePath), checked.cdnRegion) }
         // A check for a region the player has since switched away from is stale.
@@ -2026,9 +2030,27 @@ internal fun ensureGameConfig(
     if (changes.any { (key, line) -> linesByKey[key.lowercase()].orEmpty() != listOfNotNull(line) }) {
         val changed = changes.keys.map { it.lowercase() }.toSet()
         val kept = original.filterNot { cvarName(it)?.lowercase() in changed }
-        configWtf.writeText((kept + changes.values.filterNotNull()).joinToString("\n") + "\n")
+        replaceFile(configWtf, (kept + changes.values.filterNotNull()).joinToString("\n") + "\n")
     }
     return plan.written
+}
+
+/**
+ * Writes [text] to [file] through a temporary file beside it, so the app being killed mid-write leaves the old file
+ * rather than half of the new one. That matters for Config.wtf: WoW drops the lines that equal its own defaults, so the
+ * launcher writes the file on most launches.
+ */
+private fun replaceFile(file: File, text: String) {
+    val temp = File(file.parentFile, "${file.name}.tmp")
+    temp.writeText(text)
+    val moved = runCatching {
+        Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+    }.isSuccess
+    if (!moved) {
+        // A filesystem without an atomic replace: the plain write is no worse than before.
+        file.writeText(text)
+        temp.delete()
+    }
 }
 
 private val RESOLUTION_KEYS = listOf("gxFullscreenResolution", "gxWindowedResolution")

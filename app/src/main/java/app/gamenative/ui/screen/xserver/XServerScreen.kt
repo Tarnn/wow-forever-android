@@ -1099,8 +1099,7 @@ fun XServerScreen(
         xServerView?.getxServer()?.winHandler?.refreshControllerMappingsForHotplug()
 
         if (!usingScreenMirror &&
-            !hasInternalTouchpad && !hasPhysicalMouse && !hasPhysicalKeyboard && !hasPhysicalController &&
-            !container.isTouchscreenMode) {
+            !hasInternalTouchpad && !hasPhysicalMouse && !hasPhysicalKeyboard && !hasPhysicalController) {
             val manager = PluviaApp.inputControlsManager
             val profiles = manager?.getProfiles(false) ?: listOf()
 
@@ -1144,7 +1143,6 @@ fun XServerScreen(
             if (Keyboard.isKeyboardDevice(device)) {
                 hasPhysicalKeyboard = true
                 if (!showElementEditor && !keepPausedForEditor && !showQuickMenu && !isEditMode &&
-                    !container.isTouchscreenMode &&
                     !hasUpdatedScreenGamepad) {
                     hasUpdatedScreenGamepad = true
 
@@ -1172,7 +1170,6 @@ fun XServerScreen(
             xServerView?.getxServer()?.winHandler?.setCurrentController(device.id)
             xServerView?.getxServer()?.winHandler?.refreshControllerMappingsForHotplug()
             if (!showElementEditor && !keepPausedForEditor && !showQuickMenu && !isEditMode &&
-                !container.isTouchscreenMode &&
                 !hasUpdatedScreenGamepad) {
                 hasUpdatedScreenGamepad = true
 

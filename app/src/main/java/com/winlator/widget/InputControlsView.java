@@ -562,7 +562,6 @@ public class InputControlsView extends View {
     private synchronized ControlElement intersectElement(float x, float y) {
         if (profile != null) {
             for (ControlElement element : profile.getElements()) {
-                if (isHiddenBySticksOnly(element)) continue;
                 if (element.containsPoint(x, y)) return element;
             }
         }
