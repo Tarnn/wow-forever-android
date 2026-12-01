@@ -47,7 +47,7 @@ The game is Blizzard's own **Windows ARM64** client, running on the phone itself
 - **Tabletop mode:** half-fold the phone like a small laptop and the game moves above the fold, leaving the bottom half to the sticks.
 
 **Heat, battery and smoothness**
-- **Heat guard:** steps the frame rate down 60 → 45 → 30 as the phone heats up, before Samsung's throttling turns it into stutter, and back up as it cools.
+- **30 FPS by default:** the frame limiter starts at 30, and you can raise it in the in-game menu. Above 30, the **heat guard** steps the frame rate down to 45 and then 30 as the phone heats up, before Samsung's throttling turns it into stutter, and back up as it cools.
 - **In the background:** the game drops to 10 FPS while you're in another app (to read an authenticator code, say) and stays connected.
 - **Game Booster and game modes:** One UI can recognise the app as a game, which unlocks the Game Booster panel. Tap **Enable Game Booster** on the launcher once, or update the app in-app. Android's battery game mode caps the game at 30 FPS.
 - **Display and Wi-Fi:** low frame caps let the 120 Hz screen drop its refresh rate, and Wi-Fi is kept out of power-save while you play, for fewer lag spikes.
@@ -168,7 +168,8 @@ On top of the game there are only these controls:
 - **Left stick:** moves your character. A quick tap on it toggles auto-run.
   - The tap presses `\`. Bind **Toggle Autorun** to `\` in WoW's key bindings for it to work (WoW's own default for it is Num Lock).
 - **Right stick:** turns the camera. A quick tap on it jumps (it presses Space).
-- **Keyboard** and **Map** buttons, at the top: the Android keyboard for chat, and WoW's world map (it presses M).
+- **A stick centres where your thumb lands** inside its circle, and is drawn there while you hold it. Touching it doesn't move anything; pushing does, in the direction your thumb goes.
+- **Keyboard** and **Map** buttons, at the top, either side of the centre: the Android keyboard for chat, and WoW's world map (it presses M). The centre is left free for a guide add-on's arrow.
 
 Everything else you touch goes to the game. The sticks are a gamepad as far as WoW is concerned, but the game stays on its standard interface: this fork doesn't use WoW's controller interface.
 
@@ -269,9 +270,13 @@ Lay the phone flat and the game fills the screen again.
 
 The Fold is thin, and WoW keeps its GPU busy. The app works with the phone's heat and power management rather than against it.
 
+- **Frame limiter** (30 FPS by default):
+  - It's the **FPS limiter** at the top of the in-game menu's **Performance HUD** tab. Your own setting there is kept.
+  - Heat is what limits a phone here, not speed. Once it's hot enough, Android throttles it, and the frame rate drops far below 30 and turns uneven. On a Fold 7 that was 12 to 18 FPS.
+- **View distance and shadows:** the launcher sets a short view distance (1200) and no shadows, once, including in a `Config.wtf` that came with your game files from a PC. After that they're yours: change them in WoW's graphics settings and they stay.
 - **Heat guard** (on by default):
   - It watches Android's thermal status and its 10-second heat forecast.
-  - It caps the game at 45 FPS as the phone warms up, and at 30 FPS when it's hot. A steady 30 is smoother than a throttled 60.
+  - It caps the game at 45 FPS as the phone warms up, and at 30 FPS when it's hot. A steady 30 is smoother than a throttled 60. With the limiter at 30 or lower it has nothing to do.
   - It lifts the cap step by step as the phone cools, with a short notice each time.
   - It never raises a lower cap you set yourself.
 - **In the background:** while you're in another app or the screen is off, the game runs at 10 FPS and stays connected to the server.
