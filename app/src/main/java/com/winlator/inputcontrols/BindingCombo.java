@@ -59,7 +59,7 @@ public final class BindingCombo {
      * What one press of this combo sends: the combo itself, or for a sequence a plain binding of its first entry.
      * Blizzard's input policy allows one action per key press, so this app doesn't play sequences, and the binding
      * dialog no longer offers them. Sequences saved before that still load and save unchanged; whatever presses a
-     * combo (on-screen controls, physical controllers, the radial menu) presses this instead. Always the same
+     * combo (on-screen controls, physical controllers) presses this instead. Always the same
      * instance for a given combo, so a press and its release match.
      */
     public BindingCombo withoutSequence() {

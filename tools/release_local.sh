@@ -2,7 +2,7 @@
 # Builds the release APK on your own machine, with the same steps as .github/workflows/release.yml, for when
 # GitHub Actions can't be used.
 #
-#   tools/release_local.sh              signs with app/keystores/keystore.properties (see the README)
+#   tools/release_local.sh              signs with app/keystores/keystore.properties (see RELEASING.md)
 #   tools/release_local.sh --unsigned   builds an unsigned APK to sign somewhere else with apksigner
 #
 # The APK lands in build/release/. Nothing is published: the script ends by printing how to.
@@ -35,7 +35,7 @@ if [ "$unsigned" = true ]; then
     # Gradle signs with keystore.properties whenever it exists, which would quietly make this build a signed one.
     [ ! -e "$KEYSTORE_PROPERTIES" ] || die "$KEYSTORE_PROPERTIES exists: run without --unsigned, or move it away"
 else
-    [ -e "$KEYSTORE_PROPERTIES" ] || die "$KEYSTORE_PROPERTIES is missing: create it (see the README), or pass --unsigned"
+    [ -e "$KEYSTORE_PROPERTIES" ] || die "$KEYSTORE_PROPERTIES is missing: create it (see RELEASING.md), or pass --unsigned"
 fi
 for tool in java python3 zstd curl; do
     command -v "$tool" > /dev/null || die "$tool is not installed"

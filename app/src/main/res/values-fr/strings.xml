@@ -267,9 +267,6 @@
     <string name="show_controller_debug_menu">Afficher le menu de débogage des contrôleurs</string>
     <string name="disable_mouse_input">Désactiver l\'entrée souris</string>
     <string name="touchscreen_mode">Mode écran tactile</string>
-    <string name="shooter_mode_toggle">Mode tireur</string>
-    <string name="shooter_mode_on">Activer la souris</string>
-    <string name="shooter_mode_off">Activer les sticks</string>
 
     <!-- Gesture Settings Dialog -->
     <string name="gesture_settings_title">Paramètres des gestes tactiles</string>
@@ -335,22 +332,6 @@
     <string name="gesture_show_debug_overlay_subtitle">Afficher des libellés de geste temporaires en haut au centre</string>
     <string name="gesture_show_cursor_touchscreen_mode">Afficher le curseur en mode écran tactile</string>
     <string name="gesture_show_cursor_touchscreen_mode_subtitle">Garder le curseur de la souris visible lorsque les gestes tactiles sont actifs</string>
-
-    <!-- Shooter Mode -->
-    <string name="shooter_mode_settings">Paramètres des joysticks dynamiques</string>
-    <string name="movement_type">Type de mouvement</string>
-    <string name="movement_type_subtitle">Sortie joystick pour le mouvement à gauche</string>
-    <string name="look_sensitivity">Sensibilité du regard</string>
-    <string name="look_sensitivity_subtitle">Multiplicateur de sensibilité du regard souris</string>
-    <string name="joystick_size">Taille du joystick</string>
-    <string name="joystick_size_subtitle">Multiplicateur de taille du joystick dynamique</string>
-    <string name="movement_wasd">WASD</string>
-    <string name="movement_arrow_keys">Touches fléchées</string>
-    <string name="movement_gamepad_left_stick">Stick gauche manette</string>
-    <string name="look_type">Type de regard</string>
-    <string name="look_type_subtitle">Comportement côté droit en mode tireur</string>
-    <string name="look_type_mouse">Souris</string>
-    <string name="look_type_gamepad_right_stick">Stick droit manette</string>
 
     <string name="range_button_settings">Paramètres du bouton de plage</string>
     <string name="range_type">Plage de touches</string>
@@ -530,69 +511,6 @@
     <string name="screen_effects_fsr_sharpness_value">%1$d/5</string>
     <string name="transcoder">Transcodeur</string>
 
-    <!-- Shooter Mode Improvements -->
-    <string name="shooter_mode_settings_title">Paramètres du mode tireur</string>
-    <string name="reset_shooter_settings">Réinitialiser les paramètres du mode tireur</string>
-    <string name="shooter_section_input">Entrée</string>
-    <string name="shooter_section_runtime">Contrôles en jeu</string>
-    <string name="shooter_section_mouse_look">Regard souris</string>
-    <string name="shooter_section_joysticks">Joysticks</string>
-    <string name="shooter_section_movement_joystick">Joystick de déplacement</string>
-    <string name="shooter_section_right_joystick">Joystick de regard du stick droit</string>
-    <string name="shooter_section_movement">Déplacement</string>
-    <string name="look_sensitivity_x">Sensibilité horizontale</string>
-    <string name="look_sensitivity_x_subtitle">Multiplicateur pour le regard souris horizontal côté droit</string>
-    <string name="look_sensitivity_y">Sensibilité verticale</string>
-    <string name="look_sensitivity_y_subtitle">Multiplicateur pour le regard souris vertical côté droit</string>
-    <string name="invert_look_y">Inverser le regard vertical</string>
-    <string name="invert_look_y_subtitle">Inverse le mouvement haut et bas du regard souris</string>
-    <string name="look_smoothing">Lissage du regard</string>
-    <string name="look_smoothing_subtitle">Lisse le mouvement du regard entre les échantillons tactiles</string>
-    <string name="look_deadzone">Zone morte du regard</string>
-    <string name="look_deadzone_subtitle">Ignore les très petits mouvements de regard côté droit</string>
-    <string name="mouse_look_acceleration">Accélération du regard souris</string>
-    <string name="mouse_look_acceleration_subtitle">Augmente la vitesse du regard souris quand le mouvement tactile accélère</string>
-    <string name="mouse_acceleration_strength">Force d’accélération</string>
-    <string name="mouse_acceleration_strength_subtitle">Vitesse à laquelle les glissements rapides ajoutent de la vitesse souris</string>
-    <string name="mouse_acceleration_max">Accélération maximale</string>
-    <string name="mouse_acceleration_max_subtitle">Multiplicateur maximal appliqué pendant les glissements rapides du regard souris</string>
-    <string name="win32_relative_mouse_input">Entrée relative de la souris</string>
-    <string name="win32_relative_mouse_input_subtitle">Envoie les mouvements directement à Wine sous forme d’entrée relative de la souris. Essayez cette option lorsque la souris ne fonctionne pas en jeu.</string>
-    <string name="joystick_opacity">Opacité du joystick</string>
-    <string name="joystick_opacity_subtitle">Opacité des anneaux et boutons des joysticks dynamiques</string>
-    <string name="show_shooter_runtime_toggle">Afficher le bouton en jeu</string>
-    <string name="show_shooter_runtime_toggle_subtitle">Afficher le bouton Activer la souris / Activer les sticks pendant que le mode tireur est actif</string>
-    <string name="movement_joystick_size">Taille du joystick de déplacement</string>
-    <string name="movement_joystick_size_subtitle">Multiplicateur de taille pour le joystick dynamique côté gauche</string>
-    <string name="movement_joystick_deadzone">Zone morte de déplacement</string>
-    <string name="movement_joystick_deadzone_subtitle">Ignore les petites entrées du joystick de déplacement côté gauche</string>
-    <string name="movement_stick_sensitivity">Sensibilité du stick de déplacement</string>
-    <string name="movement_stick_sensitivity_subtitle">Modifie la vitesse à laquelle le stick gauche virtuel atteint la sortie maximale</string>
-    <string name="movement_joystick_behavior">Comportement du joystick de déplacement</string>
-    <string name="movement_joystick_behavior_subtitle">Comportement du centre du joystick côté gauche pendant les longs glissements</string>
-    <string name="look_joystick_size">Taille du joystick du stick droit</string>
-    <string name="look_joystick_size_subtitle">Multiplicateur de taille lorsque le type de regard utilise le stick droit de la manette</string>
-    <string name="look_joystick_deadzone">Zone morte du stick droit</string>
-    <string name="look_joystick_deadzone_subtitle">Ignore les petites entrées de regard du stick droit de la manette</string>
-    <string name="look_stick_sensitivity">Sensibilité du stick droit</string>
-    <string name="look_stick_sensitivity_subtitle">Modifie la vitesse à laquelle le stick droit virtuel atteint la sortie maximale</string>
-    <string name="look_joystick_behavior">Comportement du joystick du stick droit</string>
-    <string name="look_joystick_behavior_subtitle">Comportement du centre du joystick droit lorsque le type de regard est le stick droit de la manette</string>
-    <string name="shooter_movement_zone_width">Largeur de zone de déplacement</string>
-    <string name="shooter_movement_zone_width_subtitle">Largeur d’écran réservée aux touches de déplacement côté gauche</string>
-    <string name="button_drag_look">Regard par glissement de bouton</string>
-    <string name="button_drag_look_subtitle">Autorise le glissement depuis les boutons à l’écran pour viser ou se déplacer</string>
-    <string name="button_drag_threshold">Seuil de glissement de bouton (px)</string>
-    <string name="joystick_behavior">Comportement du joystick</string>
-    <string name="joystick_behavior_anchored">Ancré</string>
-    <string name="joystick_behavior_floating">Flottant</string>
-    <string name="outer_ring_sprint">Sprint sur l’anneau extérieur</string>
-    <string name="outer_ring_sprint_subtitle">Utilise une entrée de sprint lorsque le joystick de déplacement est proche du bord</string>
-    <string name="outer_ring_sprint_threshold">Seuil de sprint</string>
-    <string name="outer_ring_sprint_threshold_subtitle">Distance du joystick nécessaire pour activer le sprint</string>
-    <string name="outer_ring_sprint_press_mode">Appuyer sur l’action de sprint</string>
-    <string name="outer_ring_sprint_press_mode_subtitle">Appuie une fois sur l’entrée de sprint en entrant dans l’anneau de sprint au lieu de la maintenir</string>
-    <string name="sprint_binding">Action de sprint</string>
     <string name="gesture_header_gamepad">Manette</string>
     <string name="control_appearance">Apparence du contrôle</string>
     <string name="button_color">Couleur du contrôle</string>
@@ -632,64 +550,10 @@
         <item quantity="other">%1$d dossiers</item>
     </plurals>
     <!-- Bionic FG (AI) Frame Generation -->
-    <string name="radial_menu">Menu radial</string>
-    <string name="radial_menu_settings_title">Menu radial</string>
-    <string name="radial_menu_cancel">Annuler</string>
-    <string name="radial_menu_slot_count">Emplacements</string>
-    <string name="radial_menu_slot_count_subtitle">%1$d emplacements activés</string>
-    <string name="radial_menu_decrease_slots">Réduire les emplacements</string>
-    <string name="radial_menu_increase_slots">Augmenter les emplacements</string>
-    <string name="radial_menu_slots">Emplacements de la roue</string>
-    <string name="radial_menu_slot_title">Emplacement %1$d</string>
-    <string name="radial_menu_slot_label_hint">Libellé</string>
-    <string name="radial_menu_slot_binding">Action de l’emplacement %1$d</string>
-    <string name="radial_menu_slot_binding_summary">Action : %1$s</string>
-    <string name="radial_menu_preset_common">Commun</string>
-    <string name="radial_menu_preset_weapons">Armes</string>
-    <string name="gesture_action_open_radial_menu">Ouvrir le menu radial</string>
 
     <!-- Power Control -->
     <string name="binding_mode_simultaneous">Simultané</string>
     <string name="binding_mode_sequence">Séquence</string>
     <string name="binding_sequence_delay_ms">Délai de séquence (ms)</string>
     <string name="binding_sequence_current_format">%1$s (%2$d ms)</string>
-    <string name="gyro_aiming">Visée gyroscopique</string>
-    <string name="gyro_settings_title">Réglages du gyroscope</string>
-    <string name="gyro_section_output">Sortie et mouvement</string>
-    <string name="gyro_section_activation">Activation</string>
-    <string name="gyro_section_response">Réponse</string>
-    <string name="gyro_output">Sortie</string>
-    <string name="gyro_output_subtitle">Choisissez ce que contrôle le mouvement de l’appareil.</string>
-    <string name="gyro_tilt_steering">Direction par inclinaison</string>
-    <string name="gyro_tilt_steering_subtitle">Maintenez l’appareil incliné pour conserver une entrée horizontale du stick. La position actuelle est recentrée à chaque activation du gyroscope.</string>
-    <string name="gyro_tilt_unavailable">Cet appareil ne fournit pas le capteur d’orientation requis pour la direction par inclinaison.</string>
-    <string name="gyro_activation">Activation</string>
-    <string name="gyro_activation_help">Maintenir, Basculer et Cliquet utilisent une commande affectée au Gyroscope.</string>
-    <string name="gyro_activation_always">Toujours</string>
-    <string name="gyro_activation_hold">Maintenir</string>
-    <string name="gyro_activation_toggle">Basculer</string>
-    <string name="gyro_activation_ratchet">Cliquet</string>
-    <string name="gyro_control_not_assigned">Gyroscope : Non affecté</string>
-    <string name="gyro_assign_in_controls_editor">Affecter dans l’éditeur de commandes</string>
-    <string name="gyro_sensitivity">Sensibilité</string>
-    <string name="gyro_sensitivity_subtitle">Contrôle l’influence de la rotation de l’appareil sur la sortie choisie.</string>
-    <string name="gyro_tilt_full_scale">Angle de direction maximal</string>
-    <string name="gyro_tilt_full_scale_subtitle">Inclinaison depuis le centre nécessaire pour atteindre l’entrée complète du stick à gauche ou à droite.</string>
-    <string name="gyro_tilt_deadzone">Zone morte d’inclinaison</string>
-    <string name="gyro_tilt_deadzone_subtitle">Ignore les faibles inclinaisons autour de la position centrée.</string>
-    <string name="gyro_vertical_scale">Sensibilité verticale</string>
-    <string name="gyro_vertical_scale_subtitle">Ajuste le mouvement vertical par rapport au mouvement horizontal.</string>
-    <string name="gyro_steadying">Seuil de stabilisation</string>
-    <string name="gyro_steadying_subtitle">Ignore les très petits mouvements involontaires avant d’appliquer la sensibilité.</string>
-    <string name="gyro_smoothing">Lissage</string>
-    <string name="gyro_smoothing_subtitle">Réduit les tremblements du capteur au prix d’une légère latence de visée.</string>
-    <string name="gyro_stick_anti_deadzone">Anti-zone morte du stick</string>
-    <string name="gyro_stick_anti_deadzone_subtitle">Compense la zone morte interne du stick dans le jeu.</string>
-    <string name="gyro_invert_horizontal">Inverser le gyro horizontal</string>
-    <string name="gyro_invert_vertical">Inverser le gyro vertical</string>
-    <string name="gyro_percent_value">%1$d%%</string>
-    <string name="gyro_degrees_value">%1$d°</string>
-    <string name="gyro_degrees_per_second_value">%1$.1f°/s</string>
-    <string name="gyro_milliseconds_value">%1$d ms</string>
-    <string name="reset_gyro_settings">Réinitialiser les réglages du gyroscope</string>
 </resources>

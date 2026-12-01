@@ -149,6 +149,8 @@ object WowClientDownloader {
         onStatus("Checking the latest World of Warcraft build...")
         val target = fetchRemote(region) ?: throw IOException("Couldn't reach Blizzard's patch server. Check your connection.")
         check(target.remoteBuildConfig.isNotBlank()) { "Blizzard's patch server returned no build" }
+        // A new install has no earlier row to take them from, and the game crashes on startup without any.
+        check(target.remoteCdnServers.isNotEmpty()) { "Blizzard's patch server listed no download servers. Try again in a moment." }
         listOf("Data/data", "Data/indices", "Data/config").forEach { File(gameRoot, it).mkdirs() }
         seedResidency(gameRoot)
         updateGame(gameRoot, target, onStatus)
@@ -164,6 +166,8 @@ object WowClientDownloader {
     }
 
     fun updateGame(gameRoot: File, target: VersionCheckResult, onStatus: (String) -> Unit) {
+        // Otherwise a patch service that answers without a build fails further down with a substring error.
+        check(target.remoteBuildConfig.isNotBlank()) { "Blizzard's patch server returned no build" }
         val cdn = Cdn(
             servers = httpsServers(target.remoteCdnServers, target.remoteCdnHosts),
             path = target.remoteCdnPath.ifEmpty { DEFAULT_CDN_PATH },

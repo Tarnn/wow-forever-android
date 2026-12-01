@@ -246,9 +246,6 @@
     <string name="show_controller_debug_menu">Controller-Debug-Menü anzeigen</string>
     <string name="disable_mouse_input">Mauseingabe deaktivieren</string>
     <string name="touchscreen_mode">Touchscreen-Modus</string>
-    <string name="shooter_mode_toggle">Shooter-Modus</string>
-    <string name="shooter_mode_on">Maus aktivieren</string>
-    <string name="shooter_mode_off">Sticks aktivieren</string>
 
     <!-- Gesture Settings Dialog -->
     <string name="gesture_settings_title">Touch-Gesten-Einstellungen</string>
@@ -314,22 +311,6 @@
     <string name="gesture_show_debug_overlay_subtitle">Temporäre Gestenbeschriftungen oben mittig anzeigen</string>
     <string name="gesture_show_cursor_touchscreen_mode">Cursor im Touchscreen-Modus anzeigen</string>
     <string name="gesture_show_cursor_touchscreen_mode_subtitle">Mauszeiger sichtbar halten, während Touchscreen-Gesten aktiv sind</string>
-
-    <!-- Shooter Mode -->
-    <string name="shooter_mode_settings">Dynamische Joystick-Einstellungen</string>
-    <string name="movement_type">Bewegungstyp</string>
-    <string name="movement_type_subtitle">Joystick-Ausgabe für linke Seite</string>
-    <string name="look_sensitivity">Blick-Empfindlichkeit</string>
-    <string name="look_sensitivity_subtitle">Maus-Blick-Empfindlichkeitsmultiplikator</string>
-    <string name="joystick_size">Joystick-Größe</string>
-    <string name="joystick_size_subtitle">Dynamischer Joystick-Größenmultiplikator</string>
-    <string name="movement_wasd">WASD</string>
-    <string name="movement_arrow_keys">Pfeiltasten</string>
-    <string name="movement_gamepad_left_stick">Gamepad linker Stick</string>
-    <string name="look_type">Blicktyp</string>
-    <string name="look_type_subtitle">Rechte Seite im Shooter-Modus</string>
-    <string name="look_type_mouse">Maus</string>
-    <string name="look_type_gamepad_right_stick">Gamepad rechter Stick</string>
 
     <string name="range_button_settings">Bereichs-Button-Einstellungen</string>
     <string name="range_type">Tastenbereich</string>
@@ -470,69 +451,6 @@
     <string name="screen_effects_fsr_sharpness_value">%1$d/5</string>
     <string name="transcoder">Transcoder</string>
 
-    <!-- Shooter Mode Improvements -->
-    <string name="shooter_mode_settings_title">Shooter-Modus-Einstellungen</string>
-    <string name="reset_shooter_settings">Shooter-Einstellungen zurücksetzen</string>
-    <string name="shooter_section_input">Eingabe</string>
-    <string name="shooter_section_runtime">Laufzeitsteuerung</string>
-    <string name="shooter_section_mouse_look">Mausblick</string>
-    <string name="shooter_section_joysticks">Joysticks</string>
-    <string name="shooter_section_movement_joystick">Bewegungs-Joystick</string>
-    <string name="shooter_section_right_joystick">Rechtsstick-Blick-Joystick</string>
-    <string name="shooter_section_movement">Bewegung</string>
-    <string name="look_sensitivity_x">Horizontale Empfindlichkeit</string>
-    <string name="look_sensitivity_x_subtitle">Multiplikator für horizontalen Mausblick rechts</string>
-    <string name="look_sensitivity_y">Vertikale Empfindlichkeit</string>
-    <string name="look_sensitivity_y_subtitle">Multiplikator für vertikalen Mausblick rechts</string>
-    <string name="invert_look_y">Vertikalen Blick umkehren</string>
-    <string name="invert_look_y_subtitle">Auf- und Abbewegung des Mausblicks umkehren</string>
-    <string name="look_smoothing">Blickglättung</string>
-    <string name="look_smoothing_subtitle">Blickbewegung zwischen Touch-Abtastungen glätten</string>
-    <string name="look_deadzone">Blick-Totzone</string>
-    <string name="look_deadzone_subtitle">Sehr kleine Blickbewegungen rechts ignorieren</string>
-    <string name="mouse_look_acceleration">Mausblick-Beschleunigung</string>
-    <string name="mouse_look_acceleration_subtitle">Mausblick beschleunigen, wenn die Touch-Bewegung schneller wird</string>
-    <string name="mouse_acceleration_strength">Beschleunigungsstärke</string>
-    <string name="mouse_acceleration_strength_subtitle">Wie schnell schnellere Ziehbewegungen zusätzliche Mausgeschwindigkeit hinzufügen</string>
-    <string name="mouse_acceleration_max">Max. Beschleunigung</string>
-    <string name="mouse_acceleration_max_subtitle">Oberer Multiplikator bei schnellen Mausblick-Ziehbewegungen</string>
-    <string name="win32_relative_mouse_input">Relative Mauseingabe</string>
-    <string name="win32_relative_mouse_input_subtitle">Sendet Bewegungen direkt als relative Mauseingabe an Wine. Probiere dies aus, wenn die Maus im Spiel nicht funktioniert.</string>
-    <string name="joystick_opacity">Joystick-Deckkraft</string>
-    <string name="joystick_opacity_subtitle">Deckkraft für dynamische Joystick-Ringe und Daumenpunkte</string>
-    <string name="show_shooter_runtime_toggle">Schalter im Spiel anzeigen</string>
-    <string name="show_shooter_runtime_toggle_subtitle">Schaltfläche Maus aktivieren / Sticks aktivieren anzeigen, während der Shooter-Modus aktiv ist</string>
-    <string name="movement_joystick_size">Größe des Bewegungs-Joysticks</string>
-    <string name="movement_joystick_size_subtitle">Größenmultiplikator für den dynamischen Joystick links</string>
-    <string name="movement_joystick_deadzone">Bewegungs-Totzone</string>
-    <string name="movement_joystick_deadzone_subtitle">Kleine Eingaben des linken Bewegungs-Joysticks ignorieren</string>
-    <string name="movement_stick_sensitivity">Empfindlichkeit des Bewegungssticks</string>
-    <string name="movement_stick_sensitivity_subtitle">Ändert, wie schnell der virtuelle linke Stick vollen Ausschlag erreicht</string>
-    <string name="movement_joystick_behavior">Verhalten des Bewegungs-Joysticks</string>
-    <string name="movement_joystick_behavior_subtitle">Wie sich die Mitte des linken Joysticks bei langen Ziehbewegungen verhält</string>
-    <string name="look_joystick_size">Größe des Rechtsstick-Joysticks</string>
-    <string name="look_joystick_size_subtitle">Größenmultiplikator, wenn der Blicktyp den rechten Gamepad-Stick ausgibt</string>
-    <string name="look_joystick_deadzone">Rechtsstick-Totzone</string>
-    <string name="look_joystick_deadzone_subtitle">Kleine Blick-Eingaben des rechten Gamepad-Sticks ignorieren</string>
-    <string name="look_stick_sensitivity">Empfindlichkeit des Rechtssticks</string>
-    <string name="look_stick_sensitivity_subtitle">Ändert, wie schnell der virtuelle rechte Stick vollen Ausschlag erreicht</string>
-    <string name="look_joystick_behavior">Verhalten des Rechtsstick-Joysticks</string>
-    <string name="look_joystick_behavior_subtitle">Wie sich die Mitte des rechten Joysticks verhält, wenn der Blicktyp Gamepad-Rechtsstick ist</string>
-    <string name="shooter_movement_zone_width">Breite der Bewegungszone</string>
-    <string name="shooter_movement_zone_width_subtitle">Bildschirmbreite für Bewegungs-Touches links reservieren</string>
-    <string name="button_drag_look">Blick per Tastenziehen</string>
-    <string name="button_drag_look_subtitle">Ziehen von Bildschirmtasten zum Zielen oder Bewegen erlauben</string>
-    <string name="button_drag_threshold">Schwellwert für Tastenziehen (px)</string>
-    <string name="joystick_behavior">Joystick-Verhalten</string>
-    <string name="joystick_behavior_anchored">Verankert</string>
-    <string name="joystick_behavior_floating">Schwebend</string>
-    <string name="outer_ring_sprint">Sprint im äußeren Ring</string>
-    <string name="outer_ring_sprint_subtitle">Sprint-Eingabe verwenden, wenn der Bewegungs-Joystick nahe am Rand ist</string>
-    <string name="outer_ring_sprint_threshold">Sprint-Schwelle</string>
-    <string name="outer_ring_sprint_threshold_subtitle">Joystick-Abstand, der zum Aktivieren von Sprint nötig ist</string>
-    <string name="outer_ring_sprint_press_mode">Sprintbindung drücken</string>
-    <string name="outer_ring_sprint_press_mode_subtitle">Sprint-Eingabe beim Erreichen des Sprintrings einmal antippen statt gedrückt halten</string>
-    <string name="sprint_binding">Sprintbindung</string>
     <string name="gesture_header_gamepad">Gamepad</string>
     <string name="control_appearance">Steuerungsdarstellung</string>
     <string name="button_color">Steuerungsfarbe</string>
@@ -572,64 +490,10 @@
         <item quantity="other">%1$d Ordner</item>
     </plurals>
     <!-- Bionic FG (AI) Frame Generation -->
-    <string name="radial_menu">Radialmenü</string>
-    <string name="radial_menu_settings_title">Radialmenü</string>
-    <string name="radial_menu_cancel">Abbrechen</string>
-    <string name="radial_menu_slot_count">Slots</string>
-    <string name="radial_menu_slot_count_subtitle">%1$d Slots aktiviert</string>
-    <string name="radial_menu_decrease_slots">Slots verringern</string>
-    <string name="radial_menu_increase_slots">Slots erhöhen</string>
-    <string name="radial_menu_slots">Menü-Slots</string>
-    <string name="radial_menu_slot_title">Slot %1$d</string>
-    <string name="radial_menu_slot_label_hint">Beschriftung</string>
-    <string name="radial_menu_slot_binding">Belegung für Slot %1$d</string>
-    <string name="radial_menu_slot_binding_summary">Belegung: %1$s</string>
-    <string name="radial_menu_preset_common">Allgemein</string>
-    <string name="radial_menu_preset_weapons">Waffen</string>
-    <string name="gesture_action_open_radial_menu">Radialmenü öffnen</string>
 
     <!-- Power Control -->
     <string name="binding_mode_simultaneous">Gleichzeitig</string>
     <string name="binding_mode_sequence">Sequenz</string>
     <string name="binding_sequence_delay_ms">Sequenzverzögerung (ms)</string>
     <string name="binding_sequence_current_format">%1$s (%2$d ms)</string>
-    <string name="gyro_aiming">Gyro-Zielen</string>
-    <string name="gyro_settings_title">Gyro-Einstellungen</string>
-    <string name="gyro_section_output">Ausgabe und Bewegung</string>
-    <string name="gyro_section_activation">Aktivierung</string>
-    <string name="gyro_section_response">Reaktion</string>
-    <string name="gyro_output">Ausgabe</string>
-    <string name="gyro_output_subtitle">Wähle aus, was die Gerätebewegung steuert.</string>
-    <string name="gyro_tilt_steering">Neigungslenkung</string>
-    <string name="gyro_tilt_steering_subtitle">Halte das Gerät geneigt, um eine horizontale Stick-Eingabe beizubehalten. Die aktuelle Position wird bei jeder Gyro-Aktivierung zentriert.</string>
-    <string name="gyro_tilt_unavailable">Dieses Gerät bietet nicht den für die Neigungslenkung erforderlichen Orientierungssensor.</string>
-    <string name="gyro_activation">Aktivierung</string>
-    <string name="gyro_activation_help">Halten, Umschalten und Ratsche verwenden eine dem Gyro zugewiesene Steuerung.</string>
-    <string name="gyro_activation_always">Immer</string>
-    <string name="gyro_activation_hold">Halten</string>
-    <string name="gyro_activation_toggle">Umschalten</string>
-    <string name="gyro_activation_ratchet">Ratsche</string>
-    <string name="gyro_control_not_assigned">Gyro: Nicht zugewiesen</string>
-    <string name="gyro_assign_in_controls_editor">Im Steuerungseditor zuweisen</string>
-    <string name="gyro_sensitivity">Empfindlichkeit</string>
-    <string name="gyro_sensitivity_subtitle">Steuert, wie stark die Gerätedrehung die gewählte Ausgabe beeinflusst.</string>
-    <string name="gyro_tilt_full_scale">Voller Lenkwinkel</string>
-    <string name="gyro_tilt_full_scale_subtitle">Geräteneigung aus der Mitte, die für die vollständige linke oder rechte Stick-Eingabe erforderlich ist.</string>
-    <string name="gyro_tilt_deadzone">Neigungs-Totzone</string>
-    <string name="gyro_tilt_deadzone_subtitle">Ignoriert kleine Neigungen um die zentrierte Position.</string>
-    <string name="gyro_vertical_scale">Vertikale Empfindlichkeit</string>
-    <string name="gyro_vertical_scale_subtitle">Passt die vertikale Bewegung relativ zur horizontalen Bewegung an.</string>
-    <string name="gyro_steadying">Stabilisierungsschwelle</string>
-    <string name="gyro_steadying_subtitle">Ignoriert sehr kleine unbeabsichtigte Bewegungen, bevor die Empfindlichkeit angewendet wird.</string>
-    <string name="gyro_smoothing">Glättung</string>
-    <string name="gyro_smoothing_subtitle">Reduziert Sensorzittern auf Kosten einer gewissen Zielverzögerung.</string>
-    <string name="gyro_stick_anti_deadzone">Stick-Anti-Totzone</string>
-    <string name="gyro_stick_anti_deadzone_subtitle">Gleicht die innere Stick-Totzone des Spiels aus.</string>
-    <string name="gyro_invert_horizontal">Horizontales Gyro invertieren</string>
-    <string name="gyro_invert_vertical">Vertikales Gyro invertieren</string>
-    <string name="gyro_percent_value">%1$d%%</string>
-    <string name="gyro_degrees_value">%1$d°</string>
-    <string name="gyro_degrees_per_second_value">%1$.1f°/s</string>
-    <string name="gyro_milliseconds_value">%1$d ms</string>
-    <string name="reset_gyro_settings">Gyro-Einstellungen zurücksetzen</string>
 </resources>

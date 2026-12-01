@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.gamenative.BuildConfig
 import app.gamenative.PluviaApp
+import app.gamenative.data.TouchGestureConfig
 import app.gamenative.events.AndroidEvent
 import app.gamenative.ui.screen.wow.WowClientDownloader.BUILD_INFO
 import app.gamenative.ui.screen.wow.WowClientDownloader.EXE_NAME
@@ -96,6 +97,8 @@ import org.json.JSONObject
 import timber.log.Timber
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.time.LocalDate
 
 object WoWLauncherState {
@@ -154,7 +157,6 @@ fun WoWForeverScreen(
     var screenFit by remember(isFoldable) { mutableStateOf(ScreenFit.current(context)) }
     var tabletopMode by remember { mutableStateOf(TabletopMode.enabled(context)) }
     var heatGuard by remember { mutableStateOf(HeatGuard.enabled(context)) }
-    var sharpUi by remember { mutableStateOf(SharpUi.enabled(context)) }
     var batterySaver by remember { mutableStateOf(BatterySaver.enabled(context)) }
     var showMoreOptions by remember { mutableStateOf(false) }
     var showResetUi by remember { mutableStateOf(false) }
@@ -168,6 +170,9 @@ fun WoWForeverScreen(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var showStoragePermissionDialog by remember { mutableStateOf(false) }
     var versionStatus by remember { mutableStateOf<WowClientDownloader.VersionCheckResult?>(null) }
+    // The last check for a game update couldn't be made: no connection, or Blizzard's patch service answered in a way
+    // the app doesn't read. The game still launches, so say so rather than look up to date.
+    var versionCheckFailed by remember { mutableStateOf(false) }
     var isCheckingVersion by remember { mutableStateOf(false) }
     var isUpdating by remember { mutableStateOf(false) }
     var updateStatusText by remember { mutableStateOf("") }
@@ -230,10 +235,15 @@ fun WoWForeverScreen(
 
     suspend fun fetchVersionStatus() {
         isCheckingVersion = true
+        // Not the last check's result while this one runs.
+        versionCheckFailed = false
         val checked = region
         val status = withContext(Dispatchers.IO) { WowClientDownloader.checkVersion(File(gamePath), checked.cdnRegion) }
         // A check for a region the player has since switched away from is stale.
-        if (checked == region) versionStatus = status
+        if (checked == region) {
+            versionStatus = status
+            versionCheckFailed = status == null
+        }
         isCheckingVersion = false
     }
 
@@ -276,7 +286,9 @@ fun WoWForeverScreen(
         launchJob = scope.launch {
             try {
                 val fit = fitOverride ?: screenFit
-                val sharp = if (sharpUi) sharpUiBudget(resolution, gpu.sharpUiLimit) else null
+                // Always, not an option: the larger window is what gives WoW's bars, bags and chat room on a Fold's
+                // inner screen at the UI scale the launcher sets (see defaultUiScale), and it sharpens text.
+                val sharp = sharpUiBudget(resolution, gpu.sharpUiLimit)
                 val screenSize = fitScreenSizeToWindow(context, (sharp?.window ?: resolution).size, fit)
                 screenFitHint(context, screenSize, fit)?.let(SnackbarManager::show)
                 // Pausing cancels this coroutine, but blocking file work inside withContext runs to its end, so a
@@ -651,7 +663,8 @@ fun WoWForeverScreen(
                             label = "App Build: v${BuildConfig.VERSION_NAME}",
                             ready = true,
                         )
-                        versionStatus?.let { version ->
+                        val version = versionStatus
+                        if (version != null) {
                             CheckItem(
                                 label = if (version.isOutdated) {
                                     "Client Build: ${version.localVersion} (Update ${version.remoteVersion} available)"
@@ -660,6 +673,9 @@ fun WoWForeverScreen(
                                 },
                                 ready = !version.isOutdated,
                             )
+                        } else if (versionCheckFailed && files.buildInfoExists) {
+                            // Without this a game that's a build behind looks fine here and then finds no realms.
+                            CheckItem(label = "Client Build: couldn't check for a game update (tap Refresh)", ready = false)
                         }
                     }
 
@@ -1023,16 +1039,6 @@ fun WoWForeverScreen(
     }
 
     if (showMoreOptions) {
-        val adrenoNote = if (gpu.sharpUiLimit != RenderResolution.FULL_HD) {
-            " On ${gpu.label} it never goes above ${gpu.sharpUiLimit.label}: the bundled driver is known to crash at 1080p."
-        } else {
-            ""
-        }
-        val sharpUiNote = if (sharpUiBudget(resolution, gpu.sharpUiLimit) == null) {
-            " At ${resolution.label} it does nothing, since there's no larger size it may use."
-        } else {
-            ""
-        }
         MoreOptionsDialog(
             enabled = !isLaunching,
             options = buildList {
@@ -1045,18 +1051,6 @@ fun WoWForeverScreen(
                     ) {
                         HeatGuard.save(context, it)
                         heatGuard = it
-                    },
-                )
-                add(
-                    ToggleOption(
-                        title = "Sharp UI",
-                        description = "Sharper text and UI for a little more GPU time: the game window uses the next " +
-                            "larger resolution (720p to 900p, 900p to 1080p) while the 3D world renders at your " +
-                            "Resolution and is upscaled with FSR.$adrenoNote$sharpUiNote",
-                        checked = sharpUi,
-                    ) {
-                        SharpUi.save(context, it)
-                        sharpUi = it
                     },
                 )
                 add(
@@ -1399,20 +1393,6 @@ object HeatGuard {
 }
 
 /**
- * Sharper text and UI for a little more GPU time: the game window is sized from the next larger resolution budget
- * while the 3D world renders at the chosen one and FSR 1 upscales it (see [sharpUiBudget]). Off by default.
- */
-object SharpUi {
-    private const val KEY_SHARP_UI = "sharp_ui"
-
-    fun enabled(context: Context): Boolean = prefs(context).getBoolean(KEY_SHARP_UI, false)
-
-    fun save(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_SHARP_UI, enabled).apply()
-    }
-}
-
-/**
  * The JPEG quality of in-game screenshots (CVar screenshotQuality, 1-10), which land in the flavor folder's
  * Screenshots. WoW's default of 3 is low enough to show blocky artifacts.
  */
@@ -1439,6 +1419,37 @@ enum class ScreenshotQuality(val value: Int, val label: String) {
                 ?.let(::readCvars)?.get(SCREENSHOT_QUALITY)
             if (value == null) DEFAULT else value.toIntOrNull()?.let { number -> entries.firstOrNull { it.value == number } }
         }
+    }
+}
+
+/**
+ * How this fork is played: WoW's own keyboard-and-mouse interface, by touch. The launcher keeps WoW on that interface
+ * (see [ensureGameConfig]), the on-screen controls are two sticks and a short row of buttons (see InputControlsView),
+ * and the rest of the screen is the mouse.
+ */
+object TouchControls {
+    private const val KEY_TOUCH_SETUP = "pc_interface_touch_setup_version"
+
+    // Raised when setUp changes what it sets, so installs that already ran an older one get the new setup once.
+    private const val TOUCH_SETUP = 2
+
+    /**
+     * Once per install: touches go to Touchscreen Mode, so a tap clicks where it lands (an action button, a mob), and
+     * a long press right-clicks there, which is how WoW loots and skins. The right-click is a click of its own as soon
+     * as the press is long enough, not the button held until the finger lifts. Not on every launch, so the quick
+     * menu's own Touchscreen Mode and gesture settings stay the player's.
+     */
+    fun setUp(context: Context, container: Container) {
+        val prefs = prefs(context)
+        if (prefs.getInt(KEY_TOUCH_SETUP, 0) >= TOUCH_SETUP) return
+        container.setTouchscreenMode(true)
+        container.gestureConfig = TouchGestureConfig.fromJson(container.gestureConfig).copy(
+            longPressEnabled = true,
+            longPressAction = TouchGestureConfig.ACTION_RIGHT_CLICK,
+            longPressMouseBehavior = TouchGestureConfig.MOUSE_BEHAVIOR_CLICK,
+        ).toJson()
+        container.saveData()
+        prefs.edit().putInt(KEY_TOUCH_SETUP, TOUCH_SETUP).apply()
     }
 }
 
@@ -1839,6 +1850,7 @@ private fun prepareLaunch(
         container.saveData()
     }
     check(containerManager.hasContainer(CONTAINER_ID)) { "Container creation failed. Check system storage and logs." }
+    containerManager.getContainerById(CONTAINER_ID)?.let { TouchControls.setUp(context, it) }
     return CONTAINER_ID
 }
 
@@ -1913,8 +1925,10 @@ private val CONFIG_DEFAULTS = linkedMapOf(
     "entityShadowFadeScale" to "\"0\"",
     "refraction" to "\"0\"",
     "groundEffectDensity" to "\"16\"",
+    // The on-screen sticks are a gamepad to WoW, so its gamepad input stays on.
     "GamePadEnable" to "\"1\"",
-    "InputDeviceInterfaceStyle" to "\"1\"",
+    // WoW's keyboard-and-mouse interface, with the usual action bars.
+    "InputDeviceInterfaceStyle" to "\"0\"",
     // Answers the first-run Screen Narrator prompt, which otherwise blocks login.txt auto-login.
     "showScreenNarrationDialog" to "\"0\"",
     "accessibilityScreenNarrationEnabled" to "\"0\"",
@@ -1943,6 +1957,9 @@ internal fun ensureGameConfig(
     // because it sees a low-end Intel GPU via Wine, and saves that size on exit as if the player chose it.
     // The portal is the region picked in the launcher, or kept as is (filled from the install's region when
     // missing); without the Battle.net app to supply it, WoW otherwise stops at a region picker before login.
+    // And the interface: this fork is played on WoW's keyboard-and-mouse interface. That's WoW's own default today,
+    // and WoW drops the line from Config.wtf while it is, but it's written on every launch all the same, so a patch
+    // that changes the default doesn't change the interface. Earlier versions wrote the controller one on first boot.
     val configWtf = File(root, CONFIG_WTF)
     val betaConfigWtf = File(root, "$LEGACY_FLAVOR_DIR/WTF/Config.wtf")
     // After a Reset UI (which leaves WTFOld) the player wants fresh defaults, not the beta's settings back.
@@ -1959,8 +1976,13 @@ internal fun ensureGameConfig(
         configWtf.writeText(CONFIG_DEFAULTS.entries.joinToString("\n") { "SET ${it.key} ${it.value}" } + "\n")
     }
 
-    val forced = mapOf("gxApi" to CONFIG_DEFAULTS.getValue("gxApi"), "portal" to "\"${region?.name ?: portalOf(root)}\"") +
-        RESOLUTION_KEYS.associateWith { "\"$screenSize\"" }
+    val forced = mapOf(
+        "gxApi" to CONFIG_DEFAULTS.getValue("gxApi"),
+        "portal" to "\"${region?.name ?: portalOf(root)}\"",
+        INTERFACE_STYLE to CONFIG_DEFAULTS.getValue(INTERFACE_STYLE),
+        // The on-screen sticks do nothing without it, and a Config.wtf restored from a PC backup has it off.
+        GAMEPAD_INPUT to CONFIG_DEFAULTS.getValue(GAMEPAD_INPUT),
+    ) + RESOLUTION_KEYS.associateWith { "\"$screenSize\"" }
     val original = configWtf.readLines()
     val plan = planLauncherCvars(readCvars(original), launcher)
     // Each key's line, or null to remove the key.
@@ -1971,12 +1993,36 @@ internal fun ensureGameConfig(
     if (changes.any { (key, line) -> linesByKey[key.lowercase()].orEmpty() != listOfNotNull(line) }) {
         val changed = changes.keys.map { it.lowercase() }.toSet()
         val kept = original.filterNot { cvarName(it)?.lowercase() in changed }
-        configWtf.writeText((kept + changes.values.filterNotNull()).joinToString("\n") + "\n")
+        replaceFile(configWtf, (kept + changes.values.filterNotNull()).joinToString("\n") + "\n")
     }
     return plan.written
 }
 
+/**
+ * Writes [text] to [file] through a temporary file beside it, so the app being killed mid-write leaves the old file
+ * rather than half of the new one. That matters for Config.wtf: WoW drops the lines that equal its own defaults, so the
+ * launcher writes the file on most launches.
+ */
+private fun replaceFile(file: File, text: String) {
+    val temp = File(file.parentFile, "${file.name}.tmp")
+    temp.writeText(text)
+    val moved = runCatching {
+        Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+    }.isSuccess
+    if (!moved) {
+        // A filesystem without an atomic replace: the plain write is no worse than before.
+        file.writeText(text)
+        temp.delete()
+    }
+}
+
 private val RESOLUTION_KEYS = listOf("gxFullscreenResolution", "gxWindowedResolution")
+
+// Which interface WoW draws: "0" for the keyboard-and-mouse one, "1" for the controller one.
+private const val INTERFACE_STYLE = "InputDeviceInterfaceStyle"
+
+// Whether WoW reads gamepads at all, which is what the on-screen sticks are to it.
+private const val GAMEPAD_INPUT = "GamePadEnable"
 
 private const val CONFIG_WTF = "$FLAVOR_DIR/WTF/Config.wtf"
 

@@ -265,9 +265,6 @@
     <string name="show_controller_debug_menu">컨트롤러 디버그 메뉴 표시</string>
     <string name="disable_mouse_input">마우스 입력 비활성화</string>
     <string name="touchscreen_mode">터치스크린 모드</string>
-    <string name="shooter_mode_toggle">슈터 모드</string>
-    <string name="shooter_mode_on">마우스 활성화</string>
-    <string name="shooter_mode_off">스틱 활성화</string>
 
     <!-- Gesture Settings Dialog -->
     <string name="gesture_settings_title">터치 제스처 설정</string>
@@ -333,22 +330,6 @@
     <string name="gesture_show_debug_overlay_subtitle">상단 중앙에 임시 제스처 레이블 표시</string>
     <string name="gesture_show_cursor_touchscreen_mode">터치스크린 모드에서 커서 표시</string>
     <string name="gesture_show_cursor_touchscreen_mode_subtitle">터치스크린 제스처가 활성화된 동안 마우스 커서를 계속 표시</string>
-
-    <!-- Shooter Mode -->
-    <string name="shooter_mode_settings">동적 조이스틱 설정</string>
-    <string name="movement_type">이동 유형</string>
-    <string name="movement_type_subtitle">왼쪽 이동용 조이스틱 출력</string>
-    <string name="look_sensitivity">시선 감도</string>
-    <string name="look_sensitivity_subtitle">마우스 시선 감도 배율</string>
-    <string name="joystick_size">조이스틱 크기</string>
-    <string name="joystick_size_subtitle">동적 조이스틱 크기 배율</string>
-    <string name="movement_wasd">WASD</string>
-    <string name="movement_arrow_keys">화살표 키</string>
-    <string name="movement_gamepad_left_stick">게임패드 왼쪽 스틱</string>
-    <string name="look_type">시선 유형</string>
-    <string name="look_type_subtitle">슈터 모드에서 오른쪽 동작</string>
-    <string name="look_type_mouse">마우스</string>
-    <string name="look_type_gamepad_right_stick">게임패드 오른쪽 스틱</string>
 
     <string name="range_button_settings">범위 버튼 설정</string>
     <string name="range_type">키 범위</string>
@@ -530,69 +511,6 @@
     <string name="performance_hud_battery_temperature">배터리 온도</string>
     <string name="transcoder">트랜스코더</string>
 
-    <!-- Shooter Mode Improvements -->
-    <string name="shooter_mode_settings_title">슈터 모드 설정</string>
-    <string name="reset_shooter_settings">슈터 설정 초기화</string>
-    <string name="shooter_section_input">입력</string>
-    <string name="shooter_section_runtime">게임 중 컨트롤</string>
-    <string name="shooter_section_mouse_look">마우스 시선</string>
-    <string name="shooter_section_joysticks">조이스틱</string>
-    <string name="shooter_section_movement_joystick">이동 조이스틱</string>
-    <string name="shooter_section_right_joystick">오른쪽 스틱 시선 조이스틱</string>
-    <string name="shooter_section_movement">이동</string>
-    <string name="look_sensitivity_x">가로 감도</string>
-    <string name="look_sensitivity_x_subtitle">오른쪽 가로 마우스 시선 배율</string>
-    <string name="look_sensitivity_y">세로 감도</string>
-    <string name="look_sensitivity_y_subtitle">오른쪽 세로 마우스 시선 배율</string>
-    <string name="invert_look_y">세로 시선 반전</string>
-    <string name="invert_look_y_subtitle">마우스 시선의 위아래 이동을 반전합니다</string>
-    <string name="look_smoothing">시선 스무딩</string>
-    <string name="look_smoothing_subtitle">터치 샘플 사이의 시선 이동을 부드럽게 합니다</string>
-    <string name="look_deadzone">시선 데드존</string>
-    <string name="look_deadzone_subtitle">오른쪽의 작은 시선 이동을 무시합니다</string>
-    <string name="mouse_look_acceleration">마우스 시선 가속</string>
-    <string name="mouse_look_acceleration_subtitle">터치 이동이 빨라질수록 마우스 시선 속도를 높입니다</string>
-    <string name="mouse_acceleration_strength">가속 강도</string>
-    <string name="mouse_acceleration_strength_subtitle">빠른 드래그가 추가 마우스 속도를 더하는 정도</string>
-    <string name="mouse_acceleration_max">최대 가속</string>
-    <string name="mouse_acceleration_max_subtitle">빠른 마우스 시선 드래그 중 적용되는 최대 배율</string>
-    <string name="win32_relative_mouse_input">상대 마우스 입력</string>
-    <string name="win32_relative_mouse_input_subtitle">움직임을 상대 마우스 입력으로 Wine에 직접 전송합니다. 게임 내에서 마우스가 작동하지 않을 때 사용해 보세요.</string>
-    <string name="joystick_opacity">조이스틱 불투명도</string>
-    <string name="joystick_opacity_subtitle">동적 조이스틱 링과 손잡이의 불투명도</string>
-    <string name="show_shooter_runtime_toggle">게임 중 버튼 표시</string>
-    <string name="show_shooter_runtime_toggle_subtitle">슈터 모드가 활성화된 동안 마우스 활성화 / 스틱 활성화 버튼을 표시합니다</string>
-    <string name="movement_joystick_size">이동 조이스틱 크기</string>
-    <string name="movement_joystick_size_subtitle">왼쪽 동적 조이스틱의 크기 배율</string>
-    <string name="movement_joystick_deadzone">이동 데드존</string>
-    <string name="movement_joystick_deadzone_subtitle">왼쪽 이동 조이스틱의 작은 입력을 무시합니다</string>
-    <string name="movement_stick_sensitivity">이동 스틱 감도</string>
-    <string name="movement_stick_sensitivity_subtitle">가상 왼쪽 스틱이 최대 출력에 도달하는 속도를 변경합니다</string>
-    <string name="movement_joystick_behavior">이동 조이스틱 동작</string>
-    <string name="movement_joystick_behavior_subtitle">긴 드래그 중 왼쪽 조이스틱 중심의 동작 방식</string>
-    <string name="look_joystick_size">오른쪽 스틱 조이스틱 크기</string>
-    <string name="look_joystick_size_subtitle">시선 유형이 게임패드 오른쪽 스틱 출력일 때의 크기 배율</string>
-    <string name="look_joystick_deadzone">오른쪽 스틱 데드존</string>
-    <string name="look_joystick_deadzone_subtitle">게임패드 오른쪽 스틱 시선의 작은 입력을 무시합니다</string>
-    <string name="look_stick_sensitivity">오른쪽 스틱 감도</string>
-    <string name="look_stick_sensitivity_subtitle">가상 오른쪽 스틱이 최대 출력에 도달하는 속도를 변경합니다</string>
-    <string name="look_joystick_behavior">오른쪽 스틱 조이스틱 동작</string>
-    <string name="look_joystick_behavior_subtitle">시선 유형이 게임패드 오른쪽 스틱일 때 오른쪽 조이스틱 중심의 동작 방식</string>
-    <string name="shooter_movement_zone_width">이동 영역 너비</string>
-    <string name="shooter_movement_zone_width_subtitle">왼쪽 이동 터치에 예약된 화면 너비</string>
-    <string name="button_drag_look">버튼 드래그 시선</string>
-    <string name="button_drag_look_subtitle">화면 버튼에서 드래그하여 조준하거나 이동할 수 있게 합니다</string>
-    <string name="button_drag_threshold">버튼 드래그 임계값 (px)</string>
-    <string name="joystick_behavior">조이스틱 동작</string>
-    <string name="joystick_behavior_anchored">고정</string>
-    <string name="joystick_behavior_floating">플로팅</string>
-    <string name="outer_ring_sprint">외곽 링 스프린트</string>
-    <string name="outer_ring_sprint_subtitle">이동 조이스틱이 가장자리에 가까울 때 스프린트 입력을 사용합니다</string>
-    <string name="outer_ring_sprint_threshold">스프린트 임계값</string>
-    <string name="outer_ring_sprint_threshold_subtitle">스프린트를 활성화하는 데 필요한 조이스틱 거리</string>
-    <string name="outer_ring_sprint_press_mode">스프린트 입력 누르기</string>
-    <string name="outer_ring_sprint_press_mode_subtitle">스프린트 링에 들어갈 때 길게 누르는 대신 스프린트 입력을 한 번 탭합니다</string>
-    <string name="sprint_binding">스프린트 입력</string>
     <string name="gesture_header_gamepad">게임패드</string>
     <string name="control_appearance">컨트롤 모양</string>
     <string name="button_color">컨트롤 색상</string>
@@ -629,64 +547,10 @@
         <item quantity="other">폴더 %1$d개</item>
     </plurals>
     <!-- Bionic FG (AI) Frame Generation -->
-    <string name="radial_menu">방사형 메뉴</string>
-    <string name="radial_menu_settings_title">방사형 메뉴</string>
-    <string name="radial_menu_cancel">취소</string>
-    <string name="radial_menu_slot_count">슬롯</string>
-    <string name="radial_menu_slot_count_subtitle">%1$d개 슬롯 활성화됨</string>
-    <string name="radial_menu_decrease_slots">슬롯 줄이기</string>
-    <string name="radial_menu_increase_slots">슬롯 늘리기</string>
-    <string name="radial_menu_slots">휠 슬롯</string>
-    <string name="radial_menu_slot_title">슬롯 %1$d</string>
-    <string name="radial_menu_slot_label_hint">레이블</string>
-    <string name="radial_menu_slot_binding">슬롯 %1$d 바인딩</string>
-    <string name="radial_menu_slot_binding_summary">바인딩: %1$s</string>
-    <string name="radial_menu_preset_common">일반</string>
-    <string name="radial_menu_preset_weapons">무기</string>
-    <string name="gesture_action_open_radial_menu">방사형 메뉴 열기</string>
 
     <!-- Power Control -->
     <string name="binding_mode_simultaneous">동시</string>
     <string name="binding_mode_sequence">순차</string>
     <string name="binding_sequence_delay_ms">순차 지연 (ms)</string>
     <string name="binding_sequence_current_format">%1$s (%2$d ms)</string>
-    <string name="gyro_aiming">자이로 조준</string>
-    <string name="gyro_settings_title">자이로 설정</string>
-    <string name="gyro_section_output">출력 및 모션</string>
-    <string name="gyro_section_activation">활성화</string>
-    <string name="gyro_section_response">반응</string>
-    <string name="gyro_output">출력</string>
-    <string name="gyro_output_subtitle">기기 움직임으로 제어할 대상을 선택합니다.</string>
-    <string name="gyro_tilt_steering">기울기 조향</string>
-    <string name="gyro_tilt_steering_subtitle">기기를 기울인 상태로 유지하면 스틱의 수평 입력이 지속됩니다. 자이로가 활성화될 때마다 현재 위치를 중앙으로 설정합니다.</string>
-    <string name="gyro_tilt_unavailable">이 기기는 기울기 조향에 필요한 방향 센서를 제공하지 않습니다.</string>
-    <string name="gyro_activation">활성화 방식</string>
-    <string name="gyro_activation_help">길게 누르기, 전환 및 래칫은 자이로에 할당된 컨트롤을 사용합니다.</string>
-    <string name="gyro_activation_always">항상</string>
-    <string name="gyro_activation_hold">길게 누르기</string>
-    <string name="gyro_activation_toggle">전환</string>
-    <string name="gyro_activation_ratchet">래칫</string>
-    <string name="gyro_control_not_assigned">자이로: 할당되지 않음</string>
-    <string name="gyro_assign_in_controls_editor">컨트롤 편집기에서 할당</string>
-    <string name="gyro_sensitivity">감도</string>
-    <string name="gyro_sensitivity_subtitle">기기 회전이 선택한 출력에 미치는 강도를 조절합니다.</string>
-    <string name="gyro_tilt_full_scale">최대 조향 각도</string>
-    <string name="gyro_tilt_full_scale_subtitle">스틱을 왼쪽이나 오른쪽으로 최대로 입력하는 데 필요한 중앙 기준 기기 기울기입니다.</string>
-    <string name="gyro_tilt_deadzone">기울기 데드존</string>
-    <string name="gyro_tilt_deadzone_subtitle">중앙 위치 주변의 작은 기울기를 무시합니다.</string>
-    <string name="gyro_vertical_scale">수직 감도</string>
-    <string name="gyro_vertical_scale_subtitle">수평 움직임을 기준으로 수직 움직임을 조절합니다.</string>
-    <string name="gyro_steadying">안정화 임계값</string>
-    <string name="gyro_steadying_subtitle">감도를 적용하기 전에 매우 작은 의도하지 않은 움직임을 무시합니다.</string>
-    <string name="gyro_smoothing">부드럽게</string>
-    <string name="gyro_smoothing_subtitle">약간의 조준 지연을 감수하고 센서 떨림을 줄입니다.</string>
-    <string name="gyro_stick_anti_deadzone">스틱 안티 데드존</string>
-    <string name="gyro_stick_anti_deadzone_subtitle">게임의 내부 스틱 데드존을 보정합니다.</string>
-    <string name="gyro_invert_horizontal">수평 자이로 반전</string>
-    <string name="gyro_invert_vertical">수직 자이로 반전</string>
-    <string name="gyro_percent_value">%1$d%%</string>
-    <string name="gyro_degrees_value">%1$d°</string>
-    <string name="gyro_degrees_per_second_value">%1$.1f°/초</string>
-    <string name="gyro_milliseconds_value">%1$d ms</string>
-    <string name="reset_gyro_settings">자이로 설정 초기화</string>
 </resources>

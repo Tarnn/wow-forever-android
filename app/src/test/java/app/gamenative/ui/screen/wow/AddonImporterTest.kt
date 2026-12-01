@@ -117,8 +117,9 @@ class AddonImporterTest {
     }
 
     @Test
-    fun install_takesConsolePortsReleaseLayout() {
-        // The layout of ConsolePort-3.3.17.zip: one folder per module, with bundled libraries inside the main one.
+    fun install_takesAModularReleaseLayout() {
+        // The layout of ConsolePort-3.3.17.zip, as a hand-picked .zip: one folder per module, with bundled libraries
+        // inside the main one.
         val modules = listOf("Bar", "Config", "Cursor", "Keyboard", "Menu", "Rings", "Target", "World").map { "ConsolePort_$it" }
         val installed = AddonImporter.install(
             zip(
@@ -126,7 +127,7 @@ class AddonImporterTest {
                     modules.map { "$it/$it.toc" }).toTypedArray(),
             ),
             addonsDir,
-            expectedFolders = RecommendedAddon.CONSOLEPORT.folders.toSet(),
+            expectedFolders = setOf("ConsolePort", "ConsolePort_Bar", "ConsolePort_Config", "ConsolePort_World"),
         )
 
         assertEquals((listOf("ConsolePort") + modules).sorted(), installed)

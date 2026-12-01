@@ -93,8 +93,6 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.gamenative.PluviaApp
 import app.gamenative.PrefManager
-import app.gamenative.data.GyroSettings
-import app.gamenative.data.ShooterModeConfig
 import app.gamenative.events.AndroidEvent
 import app.gamenative.ui.enums.Orientation
 import java.util.EnumSet
@@ -454,13 +452,6 @@ private fun buildEssentialProcessAllowlist(): Set<String> {
     return (essentialServices + CORE_WINE_PROCESSES).toSet()
 }
 
-@Composable
-private fun SyncGyroOverlaySuppression(suppressed: Boolean, viewKey: XServerRendererView?) {
-    LaunchedEffect(suppressed, viewKey) {
-        PluviaApp.inputControlsView?.setGyroOverlaySuppressed(suppressed)
-    }
-}
-
 // TODO logs in composables are 'unstable' which can cause recomposition (performance issues)
 
 @Composable
@@ -591,8 +582,6 @@ fun XServerScreen(
 
     DisposableEffect(Unit) {
         onDispose {
-            PluviaApp.radialMenuCoordinator?.detach()
-            PluviaApp.radialMenuCoordinator = null
             physicalControllerHandler?.cleanup()
             physicalControllerHandler = null
             exitWatchJob?.cancel()
@@ -612,14 +601,9 @@ fun XServerScreen(
     var elementToEdit by remember { mutableStateOf<com.winlator.inputcontrols.ControlElement?>(null) }
     var showPhysicalControllerDialog by remember { mutableStateOf(false) }
     var showTouchGestureDialog by remember { mutableStateOf(false) }
-    var showShooterModeDialog by remember(container.id) { mutableStateOf(false) }
     var isTouchscreenModeActive by remember { mutableStateOf(container.isTouchscreenMode) }
-    var isShooterModeActive by remember(container.id) { mutableStateOf(container.isShooterMode) }
     var currentGestureConfig by remember {
         mutableStateOf(app.gamenative.data.TouchGestureConfig.fromJson(container.getGestureConfig()))
-    }
-    var currentShooterConfig by remember(container.id) {
-        mutableStateOf(ShooterModeConfig.fromJson(container.getShooterConfig()))
     }
     fun shouldShowMouseCursor(): Boolean {
         return !container.isDisableMouseInput &&
@@ -655,14 +639,6 @@ fun XServerScreen(
     var fpsLimiterTarget by rememberSaveable(container.id) { mutableIntStateOf(initialFpsLimiterTarget(container)) }
     // The caps the app applies by itself (background, heat guard, battery game mode): see GameSessionTuning.
     val autoCaps = remember { AutomaticFrameCaps() }
-
-    val gyroOverlaySuppressed = showQuickMenu || keepPausedForEditor || showElementEditor ||
-        showPhysicalControllerDialog || showTouchGestureDialog || showShooterModeDialog ||
-        isEditMode
-    SyncGyroOverlaySuppression(
-        suppressed = gyroOverlaySuppressed,
-        viewKey = xServerView,
-    )
 
     // LSFG tab in QuickMenu only visible when enabled in container settings
     val isLsfgAvailable = LsfgQuickMenuHelper.isAvailable(container)
@@ -940,7 +916,6 @@ fun XServerScreen(
 
     fun clearOverlayPauseState() {
         PluviaApp.isOverlayPaused = false
-        PluviaApp.inputControlsView?.setGyroGameplayActive(true)
     }
 
     fun pauseForOverlayIfAllowed() {
@@ -950,7 +925,6 @@ fun XServerScreen(
         }
         PluviaApp.xEnvironment?.onPause()
         PluviaApp.isOverlayPaused = true
-        PluviaApp.inputControlsView?.setGyroGameplayActive(false)
     }
 
     fun resumeIfAllowedAfterOverlay() {
@@ -1099,8 +1073,7 @@ fun XServerScreen(
         xServerView?.getxServer()?.winHandler?.refreshControllerMappingsForHotplug()
 
         if (!usingScreenMirror &&
-            !hasInternalTouchpad && !hasPhysicalMouse && !hasPhysicalKeyboard && !hasPhysicalController &&
-            !container.isTouchscreenMode) {
+            !hasInternalTouchpad && !hasPhysicalMouse && !hasPhysicalKeyboard && !hasPhysicalController) {
             val manager = PluviaApp.inputControlsManager
             val profiles = manager?.getProfiles(false) ?: listOf()
 
@@ -1112,7 +1085,7 @@ fun XServerScreen(
                     manager?.getProfile(profileId)
                 } else {
                     null
-                } ?: manager?.getProfile(0) ?: profiles.getOrNull(2) ?: profiles.first()
+                } ?: manager?.getProfile(0) ?: profiles.first()
 
                 if (!showElementEditor && !keepPausedForEditor && !showQuickMenu && !isEditMode) {
                     Timber.d("No external devices attached, showing on-screen controls")
@@ -1144,7 +1117,6 @@ fun XServerScreen(
             if (Keyboard.isKeyboardDevice(device)) {
                 hasPhysicalKeyboard = true
                 if (!showElementEditor && !keepPausedForEditor && !showQuickMenu && !isEditMode &&
-                    !container.isTouchscreenMode &&
                     !hasUpdatedScreenGamepad) {
                     hasUpdatedScreenGamepad = true
 
@@ -1172,7 +1144,6 @@ fun XServerScreen(
             xServerView?.getxServer()?.winHandler?.setCurrentController(device.id)
             xServerView?.getxServer()?.winHandler?.refreshControllerMappingsForHotplug()
             if (!showElementEditor && !keepPausedForEditor && !showQuickMenu && !isEditMode &&
-                !container.isTouchscreenMode &&
                 !hasUpdatedScreenGamepad) {
                 hasUpdatedScreenGamepad = true
 
@@ -1251,7 +1222,7 @@ fun XServerScreen(
                             manager?.getProfile(profileId)
                         } else {
                             null
-                        } ?: manager?.getProfile(0) ?: profiles.getOrNull(2) ?: profiles.first()
+                        } ?: manager?.getProfile(0) ?: profiles.first()
 
                         showInputControls(targetProfile, xServerView!!.getxServer().winHandler, container)
                     }
@@ -1293,7 +1264,6 @@ fun XServerScreen(
                 // If no custom profile exists, create one automatically
                 if (activeProfile == null) {
                     val sourceProfile = manager.getProfile(0)
-                        ?: allProfiles.firstOrNull { it.id == 2 }
                         ?: allProfiles.firstOrNull()
 
                     if (sourceProfile != null) {
@@ -1312,7 +1282,6 @@ fun XServerScreen(
 
                             // Apply the new profile to InputControlsView
                             PluviaApp.inputControlsView?.setProfile(activeProfile)
-                            PluviaApp.radialMenuCoordinator?.setProfile(activeProfile)
                             physicalControllerHandler?.setProfile(activeProfile)
                         } catch (e: Exception) {
                             Timber.e(e, "Failed to auto-create profile for container %s", container.name)
@@ -1364,12 +1333,7 @@ fun XServerScreen(
                     // Apply gesture config when enabling
                     PluviaApp.touchpadView?.setGestureConfig(currentGestureConfig)
 
-                    // Hide on-screen controls (mirrors startup priority logic)
-                    if (areControlsVisible) {
-                        hideInputControls()
-                        areControlsVisible = false
-                    }
-
+                    // The on-screen sticks stay: this fork is played by touch with them on screen.
                     applyMouseCursorVisibility()
                 } else {
                     applyMouseCursorVisibility()
@@ -1387,7 +1351,7 @@ fun XServerScreen(
                                 manager?.getProfile(profileId)
                             } else {
                                 null
-                            } ?: manager?.getProfile(0) ?: profiles.getOrNull(2) ?: profiles.first()
+                            } ?: manager?.getProfile(0) ?: profiles.first()
                             showInputControls(targetProfile, xServerView!!.getxServer().winHandler, container)
                             areControlsVisible = true
                         }
@@ -1396,39 +1360,10 @@ fun XServerScreen(
                 false
             }
 
-            QuickMenuAction.SHOOTER_MODE -> {
-                val newMode = !container.isShooterMode
-                container.setShooterMode(newMode)
-                container.saveData()
-                isShooterModeActive = newMode
-                if (newMode && !areControlsVisible) {
-                    val manager = PluviaApp.inputControlsManager
-                    val profiles = manager?.getProfiles(false) ?: listOf()
-                    val winHandler = xServerView?.getxServer()?.winHandler
-                    if (profiles.isNotEmpty() && winHandler != null) {
-                        val profileId = container.getExtra("profileId", "0").toIntOrNull() ?: 0
-                        val targetProfile = if (profileId != 0) {
-                            manager?.getProfile(profileId)
-                        } else {
-                            null
-                        } ?: manager?.getProfile(0) ?: profiles.getOrNull(2) ?: profiles.first()
-                        showInputControls(targetProfile, winHandler, container)
-                        areControlsVisible = true
-                    }
-                }
-                PluviaApp.inputControlsView?.setContainerShooterMode(newMode)
-                PluviaApp.inputControlsView?.setShooterModeConfig(currentShooterConfig)
-                false
-            }
-
             QuickMenuAction.EDIT_PHYSICAL_CONTROLLER -> {
                 keepPausedForEditor = true
                 showPhysicalControllerDialog = true
                 true
-            }
-
-            QuickMenuAction.RADIAL_MENU -> {
-                PluviaApp.radialMenuCoordinator?.showSettingsDialog() == true
             }
 
             QuickMenuAction.PERFORMANCE_HUD -> {
@@ -1761,9 +1696,6 @@ fun XServerScreen(
         } else {
             fun syncRendererToCurrentLifecycleState() {
                 val lifecycleState = lifecycleOwner.lifecycle.currentState
-                if (lifecycleState == Lifecycle.State.DESTROYED) {
-                    PluviaApp.inputControlsView?.setGyroForeground(false)
-                }
                 if (!currentXServerViewAsView.isAttachedToWindow) return
 
                 when {
@@ -1772,12 +1704,10 @@ fun XServerScreen(
                     }
                     lifecycleState.isAtLeast(Lifecycle.State.RESUMED) -> {
                         Timber.d("Synchronizing XServerView renderer to current resumed lifecycle state")
-                        PluviaApp.inputControlsView?.setGyroForeground(true)
                         currentXServerView.onResume()
                     }
                     else -> {
                         Timber.d("Synchronizing XServerView renderer to current paused lifecycle state")
-                        PluviaApp.inputControlsView?.setGyroForeground(false)
                         currentXServerView.onPause()
                     }
                 }
@@ -1927,9 +1857,6 @@ fun XServerScreen(
                         }
                     }
                 }
-
-                val radialMenuHandled = PluviaApp.radialMenuCoordinator?.onHostTouchEvent(event) == true
-                if (radialMenuHandled) return@pointerInteropFilter true
 
                 val overlayHandled = swapInputOverlay
                     ?.takeIf { it.visibility == View.VISIBLE }
@@ -2429,20 +2356,6 @@ fun XServerScreen(
             touchpadHost.addView(PluviaApp.touchpadView)
 
             PluviaApp.inputControlsManager = InputControlsManager(context)
-            RadialMenuCoordinator.install(
-                context = context,
-                host = mainRoot,
-                anchor = view,
-                container = container,
-                xServer = xServerView.getxServer(),
-                gameNameProvider = { container.name },
-                showKeyboard = showSoftKeyboard,
-                openQuickMenu = { showQuickMenu = true },
-                onSettingsVisibilityChanged = { visible ->
-                    keepPausedForEditor = visible
-                    if (!visible) resumeIfAllowedAfterOverlay()
-                },
-            )
 
             // Store the loaded profile for auto-show logic later (declared outside apply block)
             var loadedProfile: ControlsProfile? = null
@@ -2452,8 +2365,6 @@ fun XServerScreen(
                 // Configure InputControlsView
                 setXServer(xServerView.getxServer())
                 setTouchpadView(PluviaApp.touchpadView)
-                setGyroSettings(GyroSettings.fromContainer(container))
-                setGyroOverlaySuppressed(gyroOverlaySuppressed)
 
                 // Load profile for this container
                 val manager = PluviaApp.inputControlsManager
@@ -2475,7 +2386,7 @@ fun XServerScreen(
                         customProfile
                     } else {
                         // Use Profile 0 (Physical Controller Default) as fallback
-                        val fallback = manager?.getProfile(0) ?: profiles.getOrNull(2) ?: profiles.first()
+                        val fallback = manager?.getProfile(0) ?: profiles.first()
                         Timber.d("Using DEFAULT profile: ${fallback.name} (ID: ${fallback.id})")
                         fallback
                     }
@@ -2490,9 +2401,7 @@ fun XServerScreen(
 
                     Timber.d("=== Profile Loading Complete ===")
                     setProfile(targetProfile)
-                    PluviaApp.radialMenuCoordinator?.setProfile(targetProfile)
 
-                    val radialMenuCoordinator = PluviaApp.radialMenuCoordinator
                     physicalControllerHandler = PhysicalControllerHandler(
                         targetProfile,
                         xServerView.getxServer(),
@@ -2500,18 +2409,7 @@ fun XServerScreen(
                         onShowKeyboard = {
                             PluviaApp.inputControlsView?.triggerShowKeyboard()
                         },
-                        onRadialMenuButtonStateChanged = radialMenuCoordinator?.let { coordinator ->
-                            { isDown, commit -> coordinator.onRadialMenuButtonStateChanged(isDown, commit) }
-                        },
-                        onRadialMenuVectorChanged = radialMenuCoordinator?.let { it::onRadialMenuVectorChanged },
-                        onGyroModifierChanged = { source, pressed ->
-                            setGyroModifierPressed(source, pressed)
-                        },
-                        gyroStickMixer = { binding, isDown, offset, sourceKeyCode ->
-                            updatePhysicalStickAndGetMixedValue(binding, isDown, offset, sourceKeyCode)
-                        },
                     )
-                    radialMenuCoordinator?.bindPhysicalControllerHandler(physicalControllerHandler)
 
                     // Store profile for auto-show logic
                     loadedProfile = targetProfile
@@ -2520,10 +2418,6 @@ fun XServerScreen(
                 // Set overlay opacity from preferences if needed
                 val opacity = PrefManager.getFloat("controls_opacity", InputControlsView.DEFAULT_OVERLAY_OPACITY)
                 setOverlayOpacity(opacity)
-
-                // Set container-level shooter mode
-                setContainerShooterMode(container.isShooterMode)
-                setShooterModeConfig(currentShooterConfig)
             }
             PluviaApp.inputControlsView = icView
 
@@ -2531,7 +2425,6 @@ fun XServerScreen(
             icView.setShowKeyboardCallback {
                 showSoftKeyboard(icView, "onscreen_keyboard_enabled_from_binding")
             }
-            PluviaApp.radialMenuCoordinator?.bindInputControlsView(icView)
 
             xServerView.getxServer().winHandler.setInputControlsView(PluviaApp.inputControlsView)
             requestUnbufferedControllerInput(xServerView as? View, PluviaApp.touchpadView, icView)
@@ -2635,12 +2528,10 @@ fun XServerScreen(
                         val hasPhysicalController = controllerManager.getDetectedDevices().isNotEmpty()
 
                         // Determine if controls should be shown based on priority:
-                        // 1. If touchscreen mode is true → always hide
-                        // 2. Else if physical controller detected → hide
-                        // 3. Else if physical mouse/keyboard detected → hide
-                        // 4. Else → show
+                        // 1. If physical controller detected → hide
+                        // 2. Else if physical mouse/keyboard detected → hide
+                        // 3. Else → show, in Touchscreen Mode too: the fork is played by touch with the sticks on screen
                         val shouldShowControls = when {
-                            container.isTouchscreenMode -> false
                             hasPhysicalController -> false
                             hasPhysicalKeyboard || hasPhysicalMouse -> false
                             else -> true
@@ -2699,7 +2590,6 @@ fun XServerScreen(
             }
         },
         onRelease = { view ->
-            PluviaApp.inputControlsView?.setGyroForeground(false)
             gameRoot = null
             removePerformanceHud()
             performanceHudHost = null
@@ -2776,7 +2666,6 @@ fun XServerScreen(
                 onSave = {
                     // Save profile changes
                     PluviaApp.inputControlsView?.profile?.save()
-                    PluviaApp.inputControlsView?.onControlsProfileContentChanged(false)
                     // Clear snapshot since changes were accepted
                     elementPositionsSnapshot = emptyMap()
                     // Exit edit mode
@@ -2863,12 +2752,9 @@ fun XServerScreen(
             hasPhysicalController = hasPhysicalController,
             isTouchscreenModeActive = isTouchscreenModeActive,
             onTouchGestureSettingsClick = { showTouchGestureDialog = true },
-            isShooterModeActive = isShooterModeActive,
-            onShooterModeSettingsClick = { showShooterModeDialog = true },
             activeToggleIds = buildSet {
                 if (areControlsVisible) add(QuickMenuAction.INPUT_CONTROLS)
                 if (isTouchscreenModeActive) add(QuickMenuAction.TOUCHSCREEN_MODE)
-                if (isShooterModeActive) add(QuickMenuAction.SHOOTER_MODE)
                 if (isDisableMouseInput) add(QuickMenuAction.DISABLE_MOUSE)
             },
             // LSFG hot-reload (tab only visible when enabled in container settings)
@@ -2943,24 +2829,6 @@ fun XServerScreen(
         )
     }
 
-    if (showShooterModeDialog) {
-        app.gamenative.ui.component.dialog.ShooterModeSettingsDialog(
-            shooterConfig = currentShooterConfig,
-            defaultJoystickOpacity = PrefManager.getFloat(
-                "controls_opacity",
-                InputControlsView.DEFAULT_OVERLAY_OPACITY,
-            ),
-            onDismiss = { showShooterModeDialog = false },
-            onSave = { newConfig ->
-                currentShooterConfig = newConfig
-                container.setShooterConfig(newConfig.toJson())
-                container.saveData()
-                PluviaApp.inputControlsView?.setShooterModeConfig(newConfig)
-                showShooterModeDialog = false
-            },
-        )
-    }
-
     // Physical Controller Config Dialog
     if (showPhysicalControllerDialog) {
         // Get profile from container settings, not from InputControlsView
@@ -2980,7 +2848,6 @@ fun XServerScreen(
         if (profile == null) {
             val allProfiles = manager.getProfiles(false)
             val sourceProfile = manager.getProfile(0)
-                ?: allProfiles.firstOrNull { it.id == 2 }
                 ?: allProfiles.firstOrNull()
 
             if (sourceProfile != null) {
@@ -3036,11 +2903,10 @@ fun XServerScreen(
                             profile.save()
                             profile.loadControllers()
 
-                            // Keep gyro and binding inspection on the reloaded profile without
-                            // unintentionally showing controls that were hidden for a controller.
+                            // Keep the reloaded profile on the view without unintentionally showing
+                            // controls that were hidden for a controller.
                             PluviaApp.inputControlsView?.setProfilePreservingOverlayVisibility(profile)
                             physicalControllerHandler?.setProfile(profile)
-                            PluviaApp.radialMenuCoordinator?.setProfile(profile)
                             showPhysicalControllerDialog = false
                             keepPausedForEditor = false
                             resumeIfAllowedAfterOverlay()
@@ -3211,11 +3077,7 @@ private fun EditModeToolbar(
 
 private fun showInputControls(profile: ControlsProfile, winHandler: WinHandler, container: Container) {
     profile.setVirtualGamepad(true)
-    PluviaApp.radialMenuCoordinator?.setProfile(profile)
-
     PluviaApp.inputControlsView?.let { icView ->
-        icView.setContainerShooterMode(container.isShooterMode)
-        icView.setShooterModeConfigJson(container.getShooterConfig())
         // Check if we need to load/reload elements with valid dimensions
         if (!profile.isElementsLoaded || icView.width == 0 || icView.height == 0) {
             if (icView.width == 0 || icView.height == 0) {

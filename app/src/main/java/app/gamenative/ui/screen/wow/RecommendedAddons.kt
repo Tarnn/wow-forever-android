@@ -9,7 +9,7 @@ import okhttp3.Request
 import org.json.JSONObject
 
 /**
- * Add-ons that help with questing, leveling or playing with a controller, and officially support WoW Forever
+ * Add-ons that help with questing and leveling, and officially support WoW Forever
  * (Interface 16001, "_Forever" .toc files or 16001 in the .toc's Interface list). The app never bundles them, since
  * not all of their licenses clearly allow redistributing them. On request it downloads each one's latest official
  * GitHub release, refuses one whose SHA-256 doesn't match the digest GitHub publishes for it, and installs it with
@@ -40,25 +40,6 @@ enum class RecommendedAddon(
         repo = "RestedXP/RXPGuides",
         asset = Regex("""RXPGuides-.+\.zip""", RegexOption.IGNORE_CASE),
         folders = listOf("RXPGuides"),
-    ),
-    CONSOLEPORT(
-        title = "ConsolePort",
-        description = "Plays the whole UI with a controller: a gamepad action bar, a cursor for moving through " +
-            "windows and menus, radial menus and an on-screen keyboard. It changes the default UI a lot; turn it off " +
-            "in the in-game add-on list to go back.",
-        repo = "seblindfors/ConsolePort",
-        asset = Regex("""ConsolePort-.+\.zip""", RegexOption.IGNORE_CASE),
-        // The modules every release since 2.9 has shipped. Newer ones (Rings, Target) are installed too when the
-        // release has them, but aren't required, so a release that drops one still installs.
-        folders = listOf(
-            "ConsolePort",
-            "ConsolePort_Bar",
-            "ConsolePort_Config",
-            "ConsolePort_Cursor",
-            "ConsolePort_Keyboard",
-            "ConsolePort_Menu",
-            "ConsolePort_World",
-        ),
     ),
 }
 

@@ -38,7 +38,7 @@ public class ControlElement {
     public static final float DEFAULT_BUTTON_STROKE_SCALE = 1.0f;
     public static final boolean DEFAULT_LOOK_THROUGH = false;
     public enum Type {
-        BUTTON, D_PAD, RANGE_BUTTON, STICK, TRACKPAD, SHOOTER_MODE;
+        BUTTON, D_PAD, RANGE_BUTTON, STICK, TRACKPAD;
 
         public static String[] names() {
             Type[] types = values();
@@ -76,7 +76,6 @@ public class ControlElement {
     private Type type = Type.BUTTON;
     private Shape shape = Shape.CIRCLE;
     private BindingCombo[] bindings = {BindingCombo.none(), BindingCombo.none(), BindingCombo.none(), BindingCombo.none()};
-    private Object[] bindingSources = createBindingSources(bindings.length);
     private float scale = 1.0f;
     private short x;
     private short y;
@@ -88,7 +87,6 @@ public class ControlElement {
     private final Rect boundingBox = new Rect();
     private boolean[] states = new boolean[4];
     private boolean[] gamepadAxisActive = new boolean[4];
-    private boolean radialMenuTouchActive = false;
     private boolean boundingBoxNeedsUpdate = true;
     private String text = "";
     private byte iconId;
@@ -98,28 +96,16 @@ public class ControlElement {
     private RangeScroller scroller;
     private CubicBezierInterpolator interpolator;
     private Object touchTime;
-    private String shooterMovementType = "wasd";
-    private String shooterLookType = "mouse";
-    private float shooterLookSensitivity = 1.0f;
-    private float shooterJoystickSize = 1.0f;
     private int buttonColor = DEFAULT_BUTTON_COLOR;
     private int buttonActiveColor = DEFAULT_BUTTON_ACTIVE_COLOR;
     private boolean buttonActiveColorCustom = false;
     private float buttonOpacity = INHERIT_BUTTON_OPACITY;
     private float buttonStrokeScale = DEFAULT_BUTTON_STROKE_SCALE;
-    // Null is reserved for buttons loaded from profiles that predate general
-    // look-through. Those buttons retain their legacy shooter-only setting.
+    // Null is reserved for buttons loaded from profiles that predate the look-through setting.
     private Boolean lookThrough = DEFAULT_LOOK_THROUGH;
-    private boolean shooterLookThrough = true;
 
     public ControlElement(InputControlsView inputControlsView) {
         this.inputControlsView = inputControlsView;
-    }
-
-    private static Object[] createBindingSources(int count) {
-        Object[] sources = new Object[count];
-        for (int i = 0; i < count; i++) sources[i] = new Object();
-        return sources;
     }
 
     private void reset() {
@@ -148,17 +134,9 @@ public class ControlElement {
         else if (type == Type.RANGE_BUTTON) {
             scroller = new RangeScroller(inputControlsView, this);
         }
-        else if (type == Type.SHOOTER_MODE) {
-            shape = Shape.CIRCLE;
-            iconId = 7;
-            shooterMovementType = "wasd";
-            shooterLookType = "mouse";
-            shooterLookSensitivity = 1.0f;
-            shooterJoystickSize = 1.0f;
-        }
 
         text = "";
-        if (type != Type.SHOOTER_MODE) iconId = 0;
+        iconId = 0;
         range = null;
         boundingBoxNeedsUpdate = true;
     }
@@ -186,7 +164,6 @@ public class ControlElement {
 
     public void setBindingCount(int bindingCount) {
         bindings = new BindingCombo[bindingCount];
-        bindingSources = createBindingSources(bindingCount);
         setBinding(Binding.NONE);
         states = new boolean[bindingCount];
         gamepadAxisActive = new boolean[bindingCount];
@@ -252,8 +229,6 @@ public class ControlElement {
             int oldLength = bindings.length;
             bindings = Arrays.copyOf(bindings, index+1);
             Arrays.fill(bindings, oldLength, bindings.length, BindingCombo.none());
-            bindingSources = Arrays.copyOf(bindingSources, bindings.length);
-            for (int i = oldLength; i < bindingSources.length; i++) bindingSources[i] = new Object();
             states = new boolean[bindings.length];
             gamepadAxisActive = new boolean[bindings.length];
             boundingBoxNeedsUpdate = true;
@@ -268,14 +243,7 @@ public class ControlElement {
     private void handleBindingInputEvent(int index, boolean isActionDown) {
         BindingCombo bindingCombo = getBindingComboAt(index);
         if (bindingCombo.isSingleBinding()) {
-            Binding binding = bindingCombo.getPrimaryBinding();
-            if (binding == Binding.GYRO_MODIFIER) {
-                inputControlsView.handleInputEvent(binding, isActionDown, 0f, bindingSources[index]);
-            }
-            else inputControlsView.handleInputEvent(binding, isActionDown);
-        }
-        else if (bindingCombo.contains(Binding.GYRO_MODIFIER)) {
-            inputControlsView.handleInputEvent(bindingCombo, isActionDown, 0f, bindingSources[index]);
+            inputControlsView.handleInputEvent(bindingCombo.getPrimaryBinding(), isActionDown);
         }
         else inputControlsView.handleInputEvent(bindingCombo, isActionDown);
     }
@@ -283,14 +251,7 @@ public class ControlElement {
     private void handleBindingInputEvent(int index, boolean isActionDown, float offset) {
         BindingCombo bindingCombo = getBindingComboAt(index);
         if (bindingCombo.isSingleBinding()) {
-            Binding binding = bindingCombo.getPrimaryBinding();
-            if (binding == Binding.GYRO_MODIFIER) {
-                inputControlsView.handleInputEvent(binding, isActionDown, offset, bindingSources[index]);
-            }
-            else inputControlsView.handleInputEvent(binding, isActionDown, offset);
-        }
-        else if (bindingCombo.contains(Binding.GYRO_MODIFIER)) {
-            inputControlsView.handleInputEvent(bindingCombo, isActionDown, offset, bindingSources[index]);
+            inputControlsView.handleInputEvent(bindingCombo.getPrimaryBinding(), isActionDown, offset);
         }
         else inputControlsView.handleInputEvent(bindingCombo, isActionDown, offset);
     }
@@ -304,23 +265,13 @@ public class ControlElement {
         List<Binding> comboBindings = bindingCombo.getBindings();
         if (isActionDown) {
             for (Binding binding : comboBindings) {
-                if (binding != excludedBinding) {
-                    if (binding == Binding.GYRO_MODIFIER) {
-                        inputControlsView.handleInputEvent(binding, true, offset, bindingSources[bindingIndex]);
-                    }
-                    else inputControlsView.handleInputEvent(binding, true, offset);
-                }
+                if (binding != excludedBinding) inputControlsView.handleInputEvent(binding, true, offset);
             }
         }
         else {
             for (int i = comboBindings.size() - 1; i >= 0; i--) {
                 Binding binding = comboBindings.get(i);
-                if (binding != excludedBinding) {
-                    if (binding == Binding.GYRO_MODIFIER) {
-                        inputControlsView.handleInputEvent(binding, false, offset, bindingSources[bindingIndex]);
-                    }
-                    else inputControlsView.handleInputEvent(binding, false, offset);
-                }
+                if (binding != excludedBinding) inputControlsView.handleInputEvent(binding, false, offset);
             }
         }
     }
@@ -337,38 +288,6 @@ public class ControlElement {
             if (binding.isGamepadAxis()) return binding;
         }
         return Binding.NONE;
-    }
-
-    public String getShooterMovementType() {
-        return shooterMovementType;
-    }
-
-    public void setShooterMovementType(String shooterMovementType) {
-        this.shooterMovementType = shooterMovementType != null ? shooterMovementType : "wasd";
-    }
-
-    public String getShooterLookType() {
-        return shooterLookType;
-    }
-
-    public void setShooterLookType(String shooterLookType) {
-        this.shooterLookType = shooterLookType != null ? shooterLookType : "mouse";
-    }
-
-    public float getShooterLookSensitivity() {
-        return shooterLookSensitivity;
-    }
-
-    public void setShooterLookSensitivity(float shooterLookSensitivity) {
-        this.shooterLookSensitivity = shooterLookSensitivity;
-    }
-
-    public float getShooterJoystickSize() {
-        return shooterJoystickSize;
-    }
-
-    public void setShooterJoystickSize(float shooterJoystickSize) {
-        this.shooterJoystickSize = shooterJoystickSize;
     }
 
     public int getButtonColor() {
@@ -417,28 +336,12 @@ public class ControlElement {
         this.buttonStrokeScale = Mathf.clamp(buttonStrokeScale, 0.5f, 2.0f);
     }
 
-    public boolean isLookThrough() {
-        return Boolean.TRUE.equals(lookThrough) && !isRadialMenuButton();
-    }
-
     public Boolean getLookThroughSetting() {
         return lookThrough;
     }
 
     public void setLookThroughSetting(Boolean lookThrough) {
         this.lookThrough = lookThrough;
-    }
-
-    public boolean isShooterLookThrough() {
-        return !isRadialMenuButton() && (lookThrough != null ? lookThrough : shooterLookThrough);
-    }
-
-    public void setShooterLookThrough(boolean shooterLookThrough) {
-        this.shooterLookThrough = shooterLookThrough;
-    }
-
-    public boolean getShooterLookThroughSetting() {
-        return shooterLookThrough;
     }
 
     public void copyButtonAppearanceFrom(ControlElement element) {
@@ -448,7 +351,6 @@ public class ControlElement {
         buttonOpacity = element.buttonOpacity;
         buttonStrokeScale = element.buttonStrokeScale;
         lookThrough = element.lookThrough;
-        shooterLookThrough = element.shooterLookThrough;
     }
 
     public float getEffectiveButtonOpacity(float fallbackOpacity) {
@@ -575,11 +477,6 @@ public class ControlElement {
                     halfWidth = halfHeight;
                     halfHeight = tmp;
                 }
-                break;
-            }
-            case SHOOTER_MODE: {
-                halfWidth = snappingSize * 3;
-                halfHeight = snappingSize * 3;
                 break;
             }
         }
@@ -825,14 +722,11 @@ public class ControlElement {
     public void draw(Canvas canvas) {
         int snappingSize = inputControlsView.getSnappingSize();
         Paint paint = inputControlsView.getPaint();
-        boolean showGyroState = !inputControlsView.isEditMode()
-                && inputControlsView.isGyroEnabled() && isGyroModifierControl();
-        boolean gyroActive = showGyroState && inputControlsView.isGyroActive();
-        boolean active = selected || (showGyroState ? (gyroActive || currentPointerId != -1) : currentPointerId != -1);
+        boolean active = selected || currentPointerId != -1;
         boolean editSelected = selected && inputControlsView.isEditMode();
         int normalColor = getAppearanceDrawColor(false);
         int activeColor = editSelected ? getEditorSelectionDrawColor() : getAppearanceDrawColor(true);
-        boolean runtimeSelected = (selected || gyroActive) && !editSelected;
+        boolean runtimeSelected = selected && !editSelected;
         if (runtimeSelected) activeColor = getRuntimeSelectedDrawColor();
         int primaryColor = active ? activeColor : normalColor;
         int contentColor = runtimeSelected && !buttonActiveColorCustom ? normalColor : primaryColor;
@@ -1093,36 +987,6 @@ public class ControlElement {
                 canvas.drawRoundRect(boundingBox.left + offset, boundingBox.top + offset, boundingBox.right - offset, boundingBox.bottom - offset, radius, radius, paint);
                 break;
             }
-            case SHOOTER_MODE: {
-                float cx = boundingBox.centerX();
-                float cy = boundingBox.centerY();
-                float halfW = boundingBox.width() * 0.5f;
-
-                if (selected) {
-                    paint.setStyle(Paint.Style.FILL);
-                    paint.setColor(ColorUtils.setAlphaComponent(primaryColor, Math.min(80, primaryColor >>> 24)));
-                    canvas.drawCircle(cx, cy, halfW, paint);
-                }
-
-                // Draw outline
-                paint.setStyle(Paint.Style.STROKE);
-                paint.setColor(primaryColor);
-                paint.setStrokeWidth(strokeWidth);
-                canvas.drawCircle(cx, cy, halfW, paint);
-
-                // Draw icon or fallback text
-                if (iconId > 0) {
-                    drawIcon(canvas, cx, cy, boundingBox.width(), boundingBox.height(), iconId, contentColor);
-                } else {
-                    String displayText = (text != null && !text.isEmpty()) ? text : "DJ";
-                    paint.setTextSize(Math.min(getTextSizeForWidth(paint, displayText, boundingBox.width() - strokeWidth * 2), snappingSize * 2 * scale));
-                    paint.setTextAlign(Paint.Align.CENTER);
-                    paint.setStyle(Paint.Style.FILL);
-                    paint.setColor(contentColor);
-                    canvas.drawText(displayText, cx, (cy - ((paint.descent() + paint.ascent()) * 0.5f)), paint);
-                }
-                break;
-            }
         }
     }
 
@@ -1162,19 +1026,11 @@ public class ControlElement {
                 if (scrollLocked) elementJSONObject.put("scrollLocked", true);
             }
 
-            if (type == Type.SHOOTER_MODE) {
-                elementJSONObject.put("shooterMovementType", shooterMovementType);
-                elementJSONObject.put("shooterLookType", shooterLookType);
-                elementJSONObject.put("shooterLookSensitivity", (double) shooterLookSensitivity);
-                elementJSONObject.put("shooterJoystickSize", (double) shooterJoystickSize);
-            }
-
             if (buttonColor != DEFAULT_BUTTON_COLOR) elementJSONObject.put("buttonColor", formatRgbColor(buttonColor));
             if (buttonActiveColorCustom || buttonActiveColor != DEFAULT_BUTTON_ACTIVE_COLOR) elementJSONObject.put("buttonActiveColor", formatRgbColor(buttonActiveColor));
             if (buttonOpacity >= 0) elementJSONObject.put("buttonOpacity", (double)buttonOpacity);
             if (buttonStrokeScale != DEFAULT_BUTTON_STROKE_SCALE) elementJSONObject.put("buttonStrokeScale", (double)buttonStrokeScale);
             if (type == Type.BUTTON && lookThrough != null) elementJSONObject.put("lookThrough", lookThrough);
-            if (type == Type.BUTTON && !shooterLookThrough) elementJSONObject.put("shooterLookThrough", false);
 
             return elementJSONObject;
         }
@@ -1189,59 +1045,8 @@ public class ControlElement {
 
     private boolean isKeepButtonPressedAfterMinTime() {
         BindingCombo bindingCombo = getBindingComboAt(0);
-        return !usesToggleSwitch() &&
+        return !toggleSwitch &&
                 (bindingCombo.contains(Binding.GAMEPAD_BUTTON_L3) || bindingCombo.contains(Binding.GAMEPAD_BUTTON_R3));
-    }
-
-    private boolean isGyroModifierControl() {
-        int dispatchableBindingCount;
-        switch (type) {
-            case BUTTON:
-                dispatchableBindingCount = Math.min(2, bindings.length);
-                break;
-            case D_PAD:
-            case STICK:
-            case TRACKPAD:
-                dispatchableBindingCount = bindings.length;
-                break;
-            default:
-                dispatchableBindingCount = 0;
-                break;
-        }
-        for (int i = 0; i < dispatchableBindingCount; i++) {
-            if (bindings[i].contains(Binding.GYRO_MODIFIER)) return true;
-        }
-        return false;
-    }
-
-    private boolean usesToggleSwitch() {
-        return toggleSwitch && !isGyroModifierControl();
-    }
-
-    private boolean isRadialMenuButton() {
-        return type == Type.BUTTON &&
-                (getBindingComboAt(0).contains(Binding.OPEN_RADIAL_MENU) ||
-                        getBindingComboAt(1).contains(Binding.OPEN_RADIAL_MENU));
-    }
-
-    private boolean handleRadialMenuDirectionalMove(int pointerId, boolean[] directionalStates, float x, float y) {
-        if (radialMenuTouchActive) {
-            inputControlsView.handleRadialMenuTouchMove(pointerId, x, y);
-            inputControlsView.invalidate();
-            return true;
-        }
-
-        for (byte i = 0; i < directionalStates.length && i < bindings.length; i++) {
-            if (getBindingComboAt(i).contains(Binding.OPEN_RADIAL_MENU) && directionalStates[i]) {
-                releaseActiveDirectionalStates();
-                radialMenuTouchActive = true;
-                inputControlsView.handleRadialMenuTouchDown(pointerId, x, y);
-                inputControlsView.invalidate();
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private void releaseActiveDirectionalStates() {
@@ -1264,22 +1069,13 @@ public class ControlElement {
             currentPointerActivatedButtonBindings = false;
             inputControlsView.invalidate();
             if (type == Type.BUTTON) {
-                if (isRadialMenuButton()) {
-                    inputControlsView.handleRadialMenuTouchDown(pointerId, x, y);
-                    inputControlsView.invalidate();
-                    return true;
-                }
                 if (isKeepButtonPressedAfterMinTime()) touchTime = System.currentTimeMillis();
-                if (!usesToggleSwitch() || !selected) {
+                if (!toggleSwitch || !selected) {
                     currentPointerActivatedButtonBindings = true;
                     handleBindingInputEvent(0, true);
                     handleBindingInputEvent(1, true);
                 }
                 inputControlsView.invalidate();
-                return true;
-            }
-            else if (type == Type.SHOOTER_MODE) {
-                // Toggle handled on touch up
                 return true;
             }
             else if (type == Type.RANGE_BUTTON) {
@@ -1298,12 +1094,7 @@ public class ControlElement {
     }
 
     public boolean handleTouchMove(int pointerId, float x, float y) {
-        if (pointerId == currentPointerId && isRadialMenuButton()) {
-            inputControlsView.handleRadialMenuTouchMove(pointerId, x, y);
-            return true;
-        }
-
-        if (pointerId == currentPointerId && (type == Type.BUTTON || type == Type.SHOOTER_MODE)) {
+        if (pointerId == currentPointerId && type == Type.BUTTON) {
             return true;
         }
 
@@ -1342,8 +1133,6 @@ public class ControlElement {
                 currentPosition.x = boundingBox.left + deltaX * radius + radius;
                 currentPosition.y = boundingBox.top + deltaY * radius + radius;
                 final boolean[] states = {deltaY <= -STICK_DEAD_ZONE, deltaX >= STICK_DEAD_ZONE, deltaY >= STICK_DEAD_ZONE, deltaX <= -STICK_DEAD_ZONE};
-                if (handleRadialMenuDirectionalMove(pointerId, states, x, y)) return true;
-
                 for (byte i = 0; i < 4; i++) {
                     float value = i == 1 || i == 3 ? deltaX : deltaY;
                     BindingCombo bindingCombo = getBindingComboAt(i);
@@ -1376,7 +1165,6 @@ public class ControlElement {
             }
             else if (type == Type.TRACKPAD) {
                 final boolean[] states = {deltaY <= -TRACKPAD_MIN_SPEED, deltaX >= TRACKPAD_MIN_SPEED, deltaY >= TRACKPAD_MIN_SPEED, deltaX <= -TRACKPAD_MIN_SPEED};
-                if (handleRadialMenuDirectionalMove(pointerId, states, x, y)) return true;
                 int cursorDx = 0;
                 int cursorDy = 0;
 
@@ -1445,8 +1233,6 @@ public class ControlElement {
             }
             else {
                 final boolean[] states = {deltaY <= -DPAD_DEAD_ZONE, deltaX >= DPAD_DEAD_ZONE, deltaY >= DPAD_DEAD_ZONE, deltaX <= -DPAD_DEAD_ZONE};
-                if (handleRadialMenuDirectionalMove(pointerId, states, x, y)) return true;
-
                 // Release transitions first because opposing stick and mouse-move
                 // bindings share an axis. An inactive direction must not clear an
                 // active direction later in the same update.
@@ -1477,24 +1263,8 @@ public class ControlElement {
 
     public boolean handleTouchUp(int pointerId) {
         if (pointerId == currentPointerId) {
-            if (radialMenuTouchActive) {
-                radialMenuTouchActive = false;
-                releaseActiveDirectionalStates();
-                inputControlsView.handleRadialMenuTouchUp(pointerId, true);
-                if (currentPosition != null) currentPosition = null;
-                currentPointerId = -1;
-                inputControlsView.invalidate();
-                return true;
-            }
-
             if (type == Type.BUTTON) {
-                if (isRadialMenuButton()) {
-                    inputControlsView.handleRadialMenuTouchUp(pointerId, true);
-                    currentPointerId = -1;
-                    inputControlsView.invalidate();
-                    return true;
-                }
-                else if (isKeepButtonPressedAfterMinTime() && touchTime != null) {
+                if (isKeepButtonPressedAfterMinTime() && touchTime != null) {
                     selected = (System.currentTimeMillis() - (long)touchTime) > BUTTON_MIN_TIME_TO_KEEP_PRESSED;
                     if (!selected) {
                         handleBindingInputEvent(0, false);
@@ -1503,12 +1273,12 @@ public class ControlElement {
                     touchTime = null;
                     inputControlsView.invalidate();
                 }
-                else if (!usesToggleSwitch() || selected) {
+                else if (!toggleSwitch || selected) {
                     handleBindingInputEvent(0, false);
                     handleBindingInputEvent(1, false);
                 }
 
-                if (usesToggleSwitch()) {
+                if (toggleSwitch) {
                     selected = !selected;
                     inputControlsView.invalidate();
                 }
@@ -1529,11 +1299,6 @@ public class ControlElement {
 
                 if (currentPosition != null) currentPosition = null;
             }
-            else if (type == Type.SHOOTER_MODE) {
-                selected = !selected;
-                inputControlsView.setShooterModeActive(selected);
-                inputControlsView.invalidate();
-            }
             currentPointerId = -1;
             inputControlsView.invalidate();
             return true;
@@ -1544,13 +1309,7 @@ public class ControlElement {
     public boolean cancelTouch() {
         if (currentPointerId == -1) return false;
 
-        if (radialMenuTouchActive || isRadialMenuButton()) {
-            if (radialMenuTouchActive) releaseActiveDirectionalStates();
-            radialMenuTouchActive = false;
-            inputControlsView.handleRadialMenuTouchUp(currentPointerId, false);
-            if (currentPosition != null) currentPosition = null;
-        }
-        else if (type == Type.BUTTON) {
+        if (type == Type.BUTTON) {
             if (currentPointerActivatedButtonBindings) {
                 handleBindingInputEvent(0, false);
                 handleBindingInputEvent(1, false);

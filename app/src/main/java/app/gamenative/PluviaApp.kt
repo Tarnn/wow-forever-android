@@ -10,7 +10,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.navigation.NavController
 import app.gamenative.events.EventDispatcher
-import app.gamenative.ui.screen.xserver.RadialMenuCoordinator
 import android.app.Application
 import com.winlator.container.Container
 import com.winlator.inputcontrols.InputControlsManager
@@ -64,7 +63,6 @@ class PluviaApp : Application() {
         var inputControlsManager: InputControlsManager? = null
         var touchpadView: TouchpadView? = null
         var imeInputReceiver: app.gamenative.externaldisplay.IMEInputReceiver? = null
-        var radialMenuCoordinator: RadialMenuCoordinator? = null
 
         @JvmStatic
         @Volatile
@@ -98,8 +96,6 @@ class PluviaApp : Application() {
             // per-step catch so one failing teardown doesn't prevent the rest from running
             runCatching { touchpadView?.releasePointerCapture() }
                 .onFailure { Timber.e(it, "shutdownEnvironment: releasePointerCapture") }
-            runCatching { radialMenuCoordinator?.detach() }
-                .onFailure { Timber.e(it, "shutdownEnvironment: radialMenuCoordinator.detach") }
             runCatching { env?.stopEnvironmentComponents() }
                 .onFailure { Timber.e(it, "shutdownEnvironment: stopEnvironmentComponents") }
 
@@ -108,7 +104,6 @@ class PluviaApp : Application() {
             inputControlsView = null
             inputControlsManager = null
             touchpadView = null
-            radialMenuCoordinator = null
             keepAlive = false
             clearActiveSuspendState()
             GameSessionService.stop(instance)

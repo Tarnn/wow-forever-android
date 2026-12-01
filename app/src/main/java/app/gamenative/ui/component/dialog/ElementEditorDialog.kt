@@ -132,32 +132,6 @@ fun ElementEditorDialog(
     // State for size adjustment mode
     var showSizeAdjuster by remember { mutableStateOf(false) }
 
-    // Shooter mode settings state
-    val movementTypeOptions = listOf("wasd", "arrow_keys", "gamepad_left_stick")
-    val movementTypeLabels = listOf(
-        stringResource(R.string.movement_wasd),
-        stringResource(R.string.movement_arrow_keys),
-        stringResource(R.string.movement_gamepad_left_stick)
-    )
-    val lookTypeOptions = listOf("mouse", "gamepad_right_stick")
-    val lookTypeLabels = listOf(
-        stringResource(R.string.look_type_mouse),
-        stringResource(R.string.look_type_gamepad_right_stick)
-    )
-    var currentMovementTypeIndex by remember {
-        mutableIntStateOf(movementTypeOptions.indexOf(element.shooterMovementType).coerceAtLeast(0))
-    }
-    var currentLookTypeIndex by remember {
-        mutableIntStateOf(lookTypeOptions.indexOf(element.shooterLookType).coerceAtLeast(0))
-    }
-    var currentLookSensitivity by remember { mutableFloatStateOf(element.shooterLookSensitivity) }
-    var currentJoystickSize by remember { mutableFloatStateOf(element.shooterJoystickSize) }
-    // Store original shooter mode values for cancel/restore
-    val originalMovementType by remember { mutableStateOf(element.shooterMovementType) }
-    val originalLookType by remember { mutableStateOf(element.shooterLookType) }
-    val originalLookSensitivity by remember { mutableFloatStateOf(element.shooterLookSensitivity) }
-    val originalJoystickSize by remember { mutableFloatStateOf(element.shooterJoystickSize) }
-
     // Range button settings state
     val rangeTypes = listOf(
         ControlElement.Range.FROM_A_TO_Z,
@@ -203,9 +177,6 @@ fun ElementEditorDialog(
     }
     var currentButtonStrokeScale by remember { mutableFloatStateOf(element.buttonStrokeScale) }
     var currentLookThrough by remember { mutableStateOf(element.lookThroughSetting) }
-    var currentLegacyShooterLookThrough by remember {
-        mutableStateOf(element.shooterLookThroughSetting)
-    }
     val originalControlAppearances by remember {
         mutableStateOf(
             view.profile?.elements
@@ -224,7 +195,6 @@ fun ElementEditorDialog(
             if (currentButtonOpacityInherited) ControlElement.INHERIT_BUTTON_OPACITY else currentButtonOpacity
         )
         element.setButtonStrokeScale(currentButtonStrokeScale)
-        element.setShooterLookThrough(currentLegacyShooterLookThrough)
         element.lookThroughSetting = currentLookThrough
     }
 
@@ -236,7 +206,6 @@ fun ElementEditorDialog(
         opacity = if (currentButtonOpacityInherited) ControlElement.INHERIT_BUTTON_OPACITY else currentButtonOpacity,
         strokeScale = currentButtonStrokeScale,
         lookThrough = currentLookThrough,
-        legacyShooterLookThrough = currentLegacyShooterLookThrough,
     )
 
     fun textForSave(): String? {
@@ -253,13 +222,6 @@ fun ElementEditorDialog(
             element.setTypeWithoutReset(selectedType)
         }
         element.setShape(currentShape)
-
-        if (selectedType == ControlElement.Type.SHOOTER_MODE) {
-            element.shooterMovementType = movementTypeOptions[currentMovementTypeIndex]
-            element.shooterLookType = lookTypeOptions[currentLookTypeIndex]
-            element.shooterLookSensitivity = currentLookSensitivity
-            element.shooterJoystickSize = currentJoystickSize
-        }
 
         if (selectedType == ControlElement.Type.RANGE_BUTTON) {
             element.setRange(rangeTypes[currentRangeTypeIndex])
@@ -298,7 +260,6 @@ fun ElementEditorDialog(
         currentButtonOpacityInherited,
         currentButtonStrokeScale,
         currentLookThrough,
-        currentLegacyShooterLookThrough,
         currentTypeIndex
     ) {
         applyCurrentControlAppearance()
@@ -438,10 +399,7 @@ fun ElementEditorDialog(
 
                     // Element Type
                     val types = ControlElement.Type.values()
-                    val typeNames = types.map {
-                        if (it == ControlElement.Type.SHOOTER_MODE) "DYNAMIC JOYSTICKS"
-                        else it.name.replace("_", " ")
-                    }
+                    val typeNames = types.map { it.name.replace("_", " ") }
                     SettingsListDropdown(
                         colors = settingsTileColors(),
                         title = { Text(stringResource(R.string.element_type)) },
@@ -452,8 +410,7 @@ fun ElementEditorDialog(
                             val newType = types[index]
                             currentTypeIndex = index
                             currentShape = when (newType) {
-                                ControlElement.Type.STICK,
-                                ControlElement.Type.SHOOTER_MODE -> ControlElement.Shape.CIRCLE
+                                ControlElement.Type.STICK -> ControlElement.Shape.CIRCLE
                                 ControlElement.Type.TRACKPAD,
                                 ControlElement.Type.RANGE_BUTTON -> ControlElement.Shape.ROUND_RECT
                                 else -> currentShape
@@ -487,10 +444,6 @@ fun ElementEditorDialog(
                             // D-Pad uses custom cross-shaped path, shape doesn't affect rendering
                             // Don't allow changing shape
                             listOf(currentShape)
-                        }
-                        ControlElement.Type.SHOOTER_MODE -> {
-                            // Shooter Mode is always rendered as CIRCLE
-                            listOf(ControlElement.Shape.CIRCLE)
                         }
                         ControlElement.Type.BUTTON -> {
                             // Buttons fully support all shapes
@@ -543,15 +496,6 @@ fun ElementEditorDialog(
                         }
 
                         if (element.type == ControlElement.Type.RANGE_BUTTON) {
-                            SettingsMenuLink(
-                                colors = settingsTileColors(),
-                                title = { Text(stringResource(R.string.bindings_auto_generated)) },
-                                subtitle = { Text(stringResource(R.string.bindings_auto_generated_subtitle)) },
-                                enabled = false,
-                                onClick = {}
-                            )
-                        } else if (element.type == ControlElement.Type.SHOOTER_MODE) {
-                            // Bindings auto-generated for these types
                             SettingsMenuLink(
                                 colors = settingsTileColors(),
                                 title = { Text(stringResource(R.string.bindings_auto_generated)) },
@@ -707,98 +651,6 @@ fun ElementEditorDialog(
                                 hasUnsavedChanges = true
                             },
                         )
-                    }
-                }
-
-                // Shooter Mode Settings Section (only for SHOOTER_MODE type)
-                if (types[currentTypeIndex] == ControlElement.Type.SHOOTER_MODE) {
-                    SettingsGroup(title = { Text(stringResource(R.string.shooter_mode_settings)) }) {
-                        // Movement Type dropdown
-                        SettingsListDropdown(
-                            colors = settingsTileColors(),
-                            title = { Text(stringResource(R.string.movement_type)) },
-                            subtitle = { Text(stringResource(R.string.movement_type_subtitle)) },
-                            value = currentMovementTypeIndex,
-                            items = movementTypeLabels,
-                            onItemSelected = { index ->
-                                currentMovementTypeIndex = index
-                                hasUnsavedChanges = true
-                            }
-                        )
-
-                        // Look Type dropdown
-                        SettingsListDropdown(
-                            colors = settingsTileColors(),
-                            title = { Text(stringResource(R.string.look_type)) },
-                            subtitle = { Text(stringResource(R.string.look_type_subtitle)) },
-                            value = currentLookTypeIndex,
-                            items = lookTypeLabels,
-                            onItemSelected = { index ->
-                                currentLookTypeIndex = index
-                                hasUnsavedChanges = true
-                            }
-                        )
-
-                        // Look Sensitivity slider
-                        SettingsMenuLink(
-                            colors = settingsTileColors(),
-                            title = { Text(stringResource(R.string.look_sensitivity)) },
-                            subtitle = { Text(stringResource(R.string.look_sensitivity_subtitle)) },
-                            onClick = {}
-                        )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Slider(
-                                value = currentLookSensitivity,
-                                onValueChange = {
-                                    currentLookSensitivity = it
-                                    hasUnsavedChanges = true
-                                },
-                                valueRange = 0.1f..10.0f,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text(
-                                text = String.format(Locale.US, "%.1fx", currentLookSensitivity),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-
-                        // Joystick Size slider
-                        SettingsMenuLink(
-                            colors = settingsTileColors(),
-                            title = { Text(stringResource(R.string.joystick_size)) },
-                            subtitle = { Text(stringResource(R.string.joystick_size_subtitle)) },
-                            onClick = {}
-                        )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp)
-                                .padding(bottom = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Slider(
-                                value = currentJoystickSize,
-                                onValueChange = {
-                                    currentJoystickSize = it
-                                    hasUnsavedChanges = true
-                                },
-                                valueRange = 0.5f..3.0f,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text(
-                                text = String.format(Locale.US, "%.1fx", currentJoystickSize),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
                     }
                 }
 
@@ -966,7 +818,6 @@ fun ElementEditorDialog(
                                     currentButtonOpacity = if (appearance.opacity >= 0f) appearance.opacity else view.overlayOpacity
                                     currentButtonStrokeScale = appearance.strokeScale
                                     currentLookThrough = appearance.lookThrough
-                                    currentLegacyShooterLookThrough = appearance.legacyShooterLookThrough
                                     hasUnsavedChanges = true
                                 }
                             },
@@ -1004,7 +855,6 @@ fun ElementEditorDialog(
                                 element.setScale(1.0f)
                                 currentButtonStrokeScale = ControlElement.DEFAULT_BUTTON_STROKE_SCALE
                                 currentLookThrough = ControlElement.DEFAULT_LOOK_THROUGH
-                                currentLegacyShooterLookThrough = true
                                 view.invalidate()
                                 hasUnsavedChanges = true
                             },
@@ -1126,11 +976,6 @@ fun ElementEditorDialog(
                     originalBindings.forEachIndexed { index, binding ->
                         element.setBindingComboAt(index, binding)
                     }
-                    // Restore original shooter mode properties
-                    element.shooterMovementType = originalMovementType
-                    element.shooterLookType = originalLookType
-                    element.shooterLookSensitivity = originalLookSensitivity
-                    element.shooterJoystickSize = originalJoystickSize
                     // Restore original button properties
                     element.setToggleSwitch(originalToggleSwitch)
                     element.setText(originalText)

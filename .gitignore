@@ -86,3 +86,19 @@ docs/
 
 # Built from tools/wow-session-bridge by the release workflow (tools/wow-session-bridge/build.sh), never committed.
 app/src/main/assets/wow-session-bridge.exe
+
+# Signing material and other secrets never belong in this repo, wherever they are put
+*.keystore
+*.p12
+*.pfx
+*.pem
+keystore.properties
+.env
+.env.*
+google-services.json
+
+# Play bundles
+*.aab
+
+# Local agent state and worktrees
+.claude/
