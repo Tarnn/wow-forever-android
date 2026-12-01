@@ -168,7 +168,7 @@ On top of the game there are only these controls:
 
 - **Left stick:** moves your character. A quick tap on it toggles auto-run.
   - The tap presses `\`. Bind **Toggle Autorun** to `\` in WoW's key bindings for it to work (WoW's own default for it is Num Lock).
-- **Right stick:** turns the camera. A quick tap on it jumps (it presses Space).
+- **Right stick:** turns the camera, faster the further you push it: full speed is your thumb at the edge of the circle. A quick tap on it jumps (it presses Space).
 - **A stick centres where your thumb lands** inside its circle, and is drawn there while you hold it. Touching it doesn't move anything; pushing does, in the direction your thumb goes.
 - **Keyboard** and **Map** buttons, at the top, either side of the centre: the Android keyboard for chat, and WoW's world map (it presses M). The centre is left free for a guide add-on's arrow.
 

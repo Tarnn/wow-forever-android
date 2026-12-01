@@ -406,6 +406,34 @@ class ControlElementDPadRemapTest {
     }
 
     @Test
+    fun `the camera stick turns as far as its knob is pushed`() {
+        fun valueHalfwayOut(binding: Binding): Float {
+            val view = mock<InputControlsView>()
+            val values = mutableListOf<Float>()
+            doAnswer { invocation ->
+                if (invocation.getArgument<Binding>(0) == binding) values += invocation.getArgument<Float>(2)
+                null
+            }.whenever(view).handleInputEvent(any<Binding>(), any(), any())
+            whenever(view.snappingSize).thenReturn(10)
+            val element = ControlElement(view).apply {
+                setType(ControlElement.Type.STICK)
+                setX(100)
+                setY(100)
+                setBindingComboAt(1, BindingCombo.fromBindings(listOf(binding)))
+            }
+            val radius = element.boundingBox.width() / 2f
+            assertTrue(element.handleTouchDown(1, 100f, 100f))
+            assertTrue(element.handleTouchMove(1, 100f + radius / 2f, 100f))
+            return values.last()
+        }
+
+        // The movement stick is at full tilt a third of the way out.
+        assertEquals(1f, valueHalfwayOut(Binding.GAMEPAD_LEFT_THUMB_RIGHT), 0f)
+        // The camera stick halfway out turns at half speed, so a small move of the thumb is a small turn.
+        assertEquals(0.49f, valueHalfwayOut(Binding.GAMEPAD_RIGHT_THUMB_RIGHT), 0.02f)
+    }
+
+    @Test
     fun `trackpad sequence fires once per directional activation`() {
         val states = mutableListOf<Boolean>()
         val touchpad = mock<TouchpadView>()

@@ -28,6 +28,10 @@ public class ControlElement {
     public static final float STICK_DEAD_ZONE = 0.15f;
     public static final float DPAD_DEAD_ZONE = 0.3f;
     public static final float STICK_SENSITIVITY = 3.0f;
+    // The right stick turns the camera, and how far it's pushed is how fast. At the movement stick's 3, it's at full
+    // speed a third of the way out, and the smallest move of the thumb swings the view. At 1 the speed follows the knob
+    // as it's drawn: full speed is the thumb at the edge of the circle.
+    public static final float LOOK_STICK_SENSITIVITY = 1.0f;
     public static final float TRACKPAD_MIN_SPEED = 0.8f;
     public static final float TRACKPAD_MAX_SPEED = 20.0f;
     public static final byte TRACKPAD_ACCELERATION_THRESHOLD = 4;
@@ -1066,6 +1070,11 @@ public class ControlElement {
         }
     }
 
+    private static boolean isLookAxis(Binding binding) {
+        return binding == Binding.GAMEPAD_RIGHT_THUMB_UP || binding == Binding.GAMEPAD_RIGHT_THUMB_RIGHT
+            || binding == Binding.GAMEPAD_RIGHT_THUMB_DOWN || binding == Binding.GAMEPAD_RIGHT_THUMB_LEFT;
+    }
+
     public boolean handleTouchDown(int pointerId, float x, float y) {
         if (currentPointerId == -1 && containsPoint(x, y)) {
             currentPointerId = pointerId;
@@ -1150,7 +1159,8 @@ public class ControlElement {
                     Binding binding = bindingCombo.getPrimaryBinding();
                     Binding gamepadAxisBinding = findGamepadAxisBinding(bindingCombo);
                     if (gamepadAxisBinding != Binding.NONE && !bindingCombo.isSequence()) {
-                        value = Mathf.clamp(Math.max(0, Math.abs(value) - 0.01f) * Mathf.sign(value) * STICK_SENSITIVITY, -1, 1);
+                        float sensitivity = isLookAxis(gamepadAxisBinding) ? LOOK_STICK_SENSITIVITY : STICK_SENSITIVITY;
+                        value = Mathf.clamp(Math.max(0, Math.abs(value) - 0.01f) * Mathf.sign(value) * sensitivity, -1, 1);
                         inputControlsView.handleInputEvent(gamepadAxisBinding, true, value);
                         gamepadAxisActive[i] = value != 0;
                         boolean nextState = states[i];
