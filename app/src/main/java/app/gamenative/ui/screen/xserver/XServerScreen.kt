@@ -1085,7 +1085,7 @@ fun XServerScreen(
                     manager?.getProfile(profileId)
                 } else {
                     null
-                } ?: manager?.getProfile(0) ?: profiles.getOrNull(2) ?: profiles.first()
+                } ?: manager?.getProfile(0) ?: profiles.first()
 
                 if (!showElementEditor && !keepPausedForEditor && !showQuickMenu && !isEditMode) {
                     Timber.d("No external devices attached, showing on-screen controls")
@@ -1222,7 +1222,7 @@ fun XServerScreen(
                             manager?.getProfile(profileId)
                         } else {
                             null
-                        } ?: manager?.getProfile(0) ?: profiles.getOrNull(2) ?: profiles.first()
+                        } ?: manager?.getProfile(0) ?: profiles.first()
 
                         showInputControls(targetProfile, xServerView!!.getxServer().winHandler, container)
                     }
@@ -1264,7 +1264,6 @@ fun XServerScreen(
                 // If no custom profile exists, create one automatically
                 if (activeProfile == null) {
                     val sourceProfile = manager.getProfile(0)
-                        ?: allProfiles.firstOrNull { it.id == 2 }
                         ?: allProfiles.firstOrNull()
 
                     if (sourceProfile != null) {
@@ -1352,7 +1351,7 @@ fun XServerScreen(
                                 manager?.getProfile(profileId)
                             } else {
                                 null
-                            } ?: manager?.getProfile(0) ?: profiles.getOrNull(2) ?: profiles.first()
+                            } ?: manager?.getProfile(0) ?: profiles.first()
                             showInputControls(targetProfile, xServerView!!.getxServer().winHandler, container)
                             areControlsVisible = true
                         }
@@ -2387,7 +2386,7 @@ fun XServerScreen(
                         customProfile
                     } else {
                         // Use Profile 0 (Physical Controller Default) as fallback
-                        val fallback = manager?.getProfile(0) ?: profiles.getOrNull(2) ?: profiles.first()
+                        val fallback = manager?.getProfile(0) ?: profiles.first()
                         Timber.d("Using DEFAULT profile: ${fallback.name} (ID: ${fallback.id})")
                         fallback
                     }
@@ -2849,7 +2848,6 @@ fun XServerScreen(
         if (profile == null) {
             val allProfiles = manager.getProfiles(false)
             val sourceProfile = manager.getProfile(0)
-                ?: allProfiles.firstOrNull { it.id == 2 }
                 ?: allProfiles.firstOrNull()
 
             if (sourceProfile != null) {
