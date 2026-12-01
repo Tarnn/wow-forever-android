@@ -282,8 +282,24 @@ The launcher checks Blizzard's patch service on startup, so you don't need a com
    - the new archive indexes;
    - an updated `.build.info`.
 
-   Every file is checked against Blizzard's hashes.
+   The client files and configs are checked against Blizzard's hashes.
 3. The game then boots. New game data streams in as you play.
+
+Good to know:
+- **The update is a tap, not automatic.** Until you tap it, the game is a build behind. *Launch Anyway* only helps for as long as the realms still accept the old build; after that you get *No realms available*.
+- **If the check can't run** (no connection, or Blizzard changed its patch service), the launcher says so under **Client Build** and still lets you play. Tap **Refresh** to try again.
+- **If an update fails partway**, tap **Update** again before you play. Files that already downloaded are kept, and only the rest are fetched.
+- **Your settings survive a patch.** The launcher puts back the few it depends on at every launch: the standard interface, gamepad input for the sticks, the renderer, the region and the window size.
+- **Add-ons may show as out of date** after a patch until their authors update them. **Recommended add-ons** updates the ones it installed.
+
+### What a patch can break
+
+Most patches only need the update above. Three things are outside what the app can fix by itself, and need a new release of this app:
+- **The Windows layer is fixed inside the APK.** Wine (Proton), DXVK and the Turnip driver don't update with the game. If Blizzard ships a client they can't run, the game goes black or drops back to the launcher; look in `_forever_/Errors/`.
+- **Sign-in relies on behaviour Blizzard doesn't document.** Password login uses the client's own `login.txt` auto-login, and browser login uses a reverse-engineered Battle.net handoff. If either stops working, the game's own login screen still does: type your details there with the **Keyboard** button.
+- **Blizzard could stop shipping the Windows ARM64 client.** The app would then say there are no ARM64 client files in the build.
+
+The app's own updater offers new releases of this fork on the setup screen.
 
 ---
 
@@ -299,7 +315,8 @@ The launcher checks Blizzard's patch service on startup, so you don't need a com
 | Tabletop mode doesn't kick in | Turn on auto-rotate. Turn the unfolded phone so the fold runs across the screen, and half-fold it. |
 | *CAS system was unable to initialize: no active install info entries* | `.build.info` or `_forever_/.flavor.info` is missing. |
 | *No realms available* / no servers listed | The client is out of date. Tap **Update** on the setup screen, or restart the app with Wi-Fi on. |
-| Broken UI or add-on errors after a patch | **WoW settings → Reset UI**, then restore your settings from a backup if you want them back. |
+| Broken UI or add-on errors after a patch | **WoW settings → Reset UI**, then restore your settings from a backup if you want them back. Reset UI also clears your key bindings on the phone, so bind **Toggle Autorun** to `\` again if the left stick's tap stops working. |
+| The sticks do nothing | Close the game and press **Play** again: the launcher turns WoW's gamepad input back on at every launch. A Config.wtf restored from a PC has it off. |
 | Keyboard doesn't appear | Force-stop Gboard (Settings → Apps → Gboard → Force stop) and open **Keyboard** again. |
 | Returns to the launcher after "Launching Game…" | Look in `_forever_/Errors/` on the phone. |
 | Running low on space | **Storage** shows what's using it and can clear WoW's caches and logs. |

@@ -82,7 +82,7 @@ class GameConfigTest {
     @Test
     fun upToDateConfig_isLeftAsItIs() {
         val config = "SET gxWindowedResolution \"1920x1080\"\nSET gxApi \"D3D11\"\nSET portal \"US\"\n" +
-            "SET InputDeviceInterfaceStyle \"0\"\n" +
+            "SET InputDeviceInterfaceStyle \"0\"\nSET GamePadEnable \"1\"\n" +
             "SET gxFullscreenResolution \"1920x1080\"\nSET uiScale \"0.9\"\nSET useUiScale \"1\"\nSET farclip \"800\"\n"
         val root = install("us", config)
         ensureGameConfig(root, "1920x1080", null, LauncherCvars(uiScale = "0.9", written = mapOf("uiScale" to "0.9")))
@@ -121,6 +121,14 @@ class GameConfigTest {
         val root = install("us", "SET gxApi \"D3D11\"\n")
         ensureGameConfig(root, "1920x1080", null)
         assertTrue("SET InputDeviceInterfaceStyle \"0\"" in configWtf(root).readLines())
+    }
+
+    @Test
+    fun gamepadInputForTheSticksIsTurnedBackOn() {
+        // As in a Config.wtf restored from a PC, where nobody plays with a gamepad.
+        val root = install("us", "SET GamePadEnable \"0\"\nSET gxApi \"D3D11\"\n")
+        ensureGameConfig(root, "1920x1080", null)
+        assertEquals(listOf("SET GamePadEnable \"1\""), configWtf(root).readLines().filter { it.contains("GamePadEnable") })
     }
 
     @Test

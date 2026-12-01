@@ -169,6 +169,9 @@ fun WoWForeverScreen(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var showStoragePermissionDialog by remember { mutableStateOf(false) }
     var versionStatus by remember { mutableStateOf<WowClientDownloader.VersionCheckResult?>(null) }
+    // The last check for a game update couldn't be made: no connection, or Blizzard's patch service answered in a way
+    // the app doesn't read. The game still launches, so say so rather than look up to date.
+    var versionCheckFailed by remember { mutableStateOf(false) }
     var isCheckingVersion by remember { mutableStateOf(false) }
     var isUpdating by remember { mutableStateOf(false) }
     var updateStatusText by remember { mutableStateOf("") }
@@ -234,7 +237,10 @@ fun WoWForeverScreen(
         val checked = region
         val status = withContext(Dispatchers.IO) { WowClientDownloader.checkVersion(File(gamePath), checked.cdnRegion) }
         // A check for a region the player has since switched away from is stale.
-        if (checked == region) versionStatus = status
+        if (checked == region) {
+            versionStatus = status
+            versionCheckFailed = status == null
+        }
         isCheckingVersion = false
     }
 
@@ -652,7 +658,8 @@ fun WoWForeverScreen(
                             label = "App Build: v${BuildConfig.VERSION_NAME}",
                             ready = true,
                         )
-                        versionStatus?.let { version ->
+                        val version = versionStatus
+                        if (version != null) {
                             CheckItem(
                                 label = if (version.isOutdated) {
                                     "Client Build: ${version.localVersion} (Update ${version.remoteVersion} available)"
@@ -661,6 +668,9 @@ fun WoWForeverScreen(
                                 },
                                 ready = !version.isOutdated,
                             )
+                        } else if (versionCheckFailed && files.buildInfoExists) {
+                            // Without this a game that's a build behind looks fine here and then finds no realms.
+                            CheckItem(label = "Client Build: couldn't check for a game update (tap Refresh)", ready = false)
                         }
                     }
 
@@ -2003,6 +2013,8 @@ internal fun ensureGameConfig(
         "gxApi" to CONFIG_DEFAULTS.getValue("gxApi"),
         "portal" to "\"${region?.name ?: portalOf(root)}\"",
         INTERFACE_STYLE to CONFIG_DEFAULTS.getValue(INTERFACE_STYLE),
+        // The on-screen sticks do nothing without it, and a Config.wtf restored from a PC backup has it off.
+        GAMEPAD_INPUT to CONFIG_DEFAULTS.getValue(GAMEPAD_INPUT),
     ) + RESOLUTION_KEYS.associateWith { "\"$screenSize\"" }
     val original = configWtf.readLines()
     val plan = planLauncherCvars(readCvars(original), launcher)
@@ -2023,6 +2035,9 @@ private val RESOLUTION_KEYS = listOf("gxFullscreenResolution", "gxWindowedResolu
 
 // Which interface WoW draws: "0" for the keyboard-and-mouse one, "1" for the controller one.
 private const val INTERFACE_STYLE = "InputDeviceInterfaceStyle"
+
+// Whether WoW reads gamepads at all, which is what the on-screen sticks are to it.
+private const val GAMEPAD_INPUT = "GamePadEnable"
 
 private const val CONFIG_WTF = "$FLAVOR_DIR/WTF/Config.wtf"
 
