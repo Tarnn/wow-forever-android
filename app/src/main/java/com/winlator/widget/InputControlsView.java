@@ -96,7 +96,9 @@ public class InputControlsView extends View {
 
     // Pointers whose DOWN event was delivered to TouchpadView's normal gesture system.
     private final SparseBooleanArray touchpadPointers = new SparseBooleanArray();
-    // How far a touch on a stick may drift and still count as a tap.
+    // How far a touch on a stick may drift and still count as a tap: Android's own measure of a touch that hasn't
+    // moved. Further than that it's a push, however short. (A stick is centred where the thumb lands, so a tap doesn't
+    // push it: see ControlElement.handleTouchMove.)
     private final int lookThroughTouchSlop;
 
     // This fork is played on WoW's keyboard-and-mouse interface by touch. Of a controls profile only the sticks are
@@ -667,7 +669,7 @@ public class InputControlsView extends View {
 
                         // A stick that's being steered isn't being tapped.
                         StickTap stickTap = stickTaps.get(event.getPointerId(i));
-                        if (stickTap != null && Math.hypot(x - stickTap.x, y - stickTap.y) > lookThroughTouchSlop * 2f) {
+                        if (stickTap != null && Math.hypot(x - stickTap.x, y - stickTap.y) > lookThroughTouchSlop) {
                             stickTaps.remove(event.getPointerId(i));
                         }
 

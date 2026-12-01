@@ -93,6 +93,8 @@ public class ControlElement {
     private Range range;
     private byte orientation;
     private PointF currentPosition;
+    // Where the thumb landed on a stick: its centre for as long as it's held. See handleTouchMove.
+    private PointF stickOrigin;
     private RangeScroller scroller;
     private CubicBezierInterpolator interpolator;
     private Object touchTime;
@@ -958,8 +960,9 @@ public class ControlElement {
                 break;
             }
             case STICK: {
-                int cx = boundingBox.centerX();
-                int cy = boundingBox.centerY();
+                // While it's held, the stick is drawn where the thumb landed: that's its centre (see handleTouchMove).
+                float cx = stickOrigin != null ? stickOrigin.x : boundingBox.centerX();
+                float cy = stickOrigin != null ? stickOrigin.y : boundingBox.centerY();
                 int oldColor = paint.getColor();
                 canvas.drawCircle(cx, cy, boundingBox.height() * 0.5f, paint);
 
@@ -1087,6 +1090,9 @@ public class ControlElement {
                     if (currentPosition == null) currentPosition = new PointF();
                     currentPosition.set(x, y);
                 }
+                else if (type == Type.STICK) {
+                    stickOrigin = new PointF(x, y);
+                }
                 return handleTouchMove(pointerId, x, y);
             }
         }
@@ -1102,6 +1108,13 @@ public class ControlElement {
             float deltaX, deltaY;
             Rect boundingBox = getBoundingBox();
             float radius = boundingBox.width() * 0.5f;
+            // A stick is centred where the thumb landed, not on its drawn circle. Touching it then doesn't deflect it,
+            // so a tap is only a tap, and a push goes the way the thumb moves from the first pixel. Centred on the
+            // circle, a thumb that lands off-centre starts with a push in that direction and has to cross the middle
+            // to go the other way. A D-pad keeps its own centre: where it's touched is the direction.
+            boolean fromOrigin = type == Type.STICK && stickOrigin != null;
+            float centerX = fromOrigin ? stickOrigin.x : boundingBox.left + radius;
+            float centerY = fromOrigin ? stickOrigin.y : boundingBox.top + radius;
             TouchpadView touchpadView =  inputControlsView.getTouchpadView();
 
             if (type == Type.TRACKPAD) {
@@ -1112,12 +1125,10 @@ public class ControlElement {
                 currentPosition.set(x, y);
             }
             else {
-                float localX = x - boundingBox.left;
-                float localY = y - boundingBox.top;
-                float offsetX = localX - radius;
-                float offsetY = localY - radius;
+                float offsetX = x - centerX;
+                float offsetY = y - centerY;
 
-                float distance = Mathf.lengthSq(radius - localX, radius - localY);
+                float distance = Mathf.lengthSq(offsetX, offsetY);
                 if (distance > radius * radius) {
                     float angle = (float)Math.atan2(offsetY, offsetX);
                     offsetX = (float)(Math.cos(angle) * radius);
@@ -1130,8 +1141,8 @@ public class ControlElement {
 
             if (type == Type.STICK) {
                 if (currentPosition == null) currentPosition = new PointF();
-                currentPosition.x = boundingBox.left + deltaX * radius + radius;
-                currentPosition.y = boundingBox.top + deltaY * radius + radius;
+                currentPosition.x = centerX + deltaX * radius;
+                currentPosition.y = centerY + deltaY * radius;
                 final boolean[] states = {deltaY <= -STICK_DEAD_ZONE, deltaX >= STICK_DEAD_ZONE, deltaY >= STICK_DEAD_ZONE, deltaX <= -STICK_DEAD_ZONE};
                 for (byte i = 0; i < 4; i++) {
                     float value = i == 1 || i == 3 ? deltaX : deltaY;
@@ -1298,6 +1309,7 @@ public class ControlElement {
                 }
 
                 if (currentPosition != null) currentPosition = null;
+                stickOrigin = null;
             }
             currentPointerId = -1;
             inputControlsView.invalidate();
@@ -1321,6 +1333,7 @@ public class ControlElement {
             releaseActiveDirectionalStates();
             if (type == Type.RANGE_BUTTON) scroller.cancelTouch();
             currentPosition = null;
+            stickOrigin = null;
         }
 
         currentPointerId = -1;

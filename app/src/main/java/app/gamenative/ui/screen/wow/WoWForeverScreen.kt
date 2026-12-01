@@ -1975,6 +1975,9 @@ internal fun ensureGameConfig(
         configWtf.parentFile?.mkdirs()
         configWtf.writeText(CONFIG_DEFAULTS.entries.joinToString("\n") { "SET ${it.key} ${it.value}" } + "\n")
     }
+    // WoW loads every GamePadConfig_*.json beside Config.wtf on top of its own defaults. Written only while it's
+    // missing, so the player's own numbers in it stay.
+    File(configWtf.parentFile, TOUCH_STICKS_CONFIG).takeIf { !it.exists() }?.writeText(TOUCH_STICKS_JSON)
 
     val forced = mapOf(
         "gxApi" to CONFIG_DEFAULTS.getValue("gxApi"),
@@ -2025,6 +2028,36 @@ private const val INTERFACE_STYLE = "InputDeviceInterfaceStyle"
 private const val GAMEPAD_INPUT = "GamePadEnable"
 
 private const val CONFIG_WTF = "$FLAVOR_DIR/WTF/Config.wtf"
+
+internal const val TOUCH_STICKS_CONFIG = "GamePadConfig_Touch.json"
+
+/**
+ * WoW ignores the first quarter of a stick's travel (and a fifth more for looking up or down), which a real controller
+ * needs because its sticks don't rest exactly at the centre. A stick drawn on a touchscreen rests at exactly zero, so
+ * here that dead travel is only a wait before the game answers. A config with no vendor or product ID applies to every
+ * device; the format is the one WoW describes in the GamePadConfig_Default.json it writes beside this file.
+ */
+private val TOUCH_STICKS_JSON = """
+    {
+        "headerComments": [
+            "On-screen sticks on a touchscreen don't drift, so they don't need a real controller's 25% deadzone.",
+            "The WoW Forever app writes this file when it's missing and leaves an existing one alone: change the numbers to suit.",
+            "The format is described in GamePadConfig_Default.json."
+        ],
+        "configVersion": 4,
+        "configs": [
+            {
+                "name": "Touch sticks",
+                "stickConfigs": [
+                    { "stick": "Left", "axisX": "LStickX", "axisY": "LStickY", "deadzone": 0.08 },
+                    { "stick": "Right", "axisX": "RStickX", "axisY": "RStickY", "deadzone": 0.08 },
+                    { "stick": "Movement", "axisX": "LStickX", "axisY": "LStickY", "deadzoneX": 0.05, "deadzoneY": 0.05, "deadzone": 0.08 },
+                    { "stick": "Camera", "axisX": "RStickX", "axisY": "RStickY", "deadzoneX": 0.05, "deadzoneY": 0.05, "deadzone": 0.08 }
+                ]
+            }
+        ]
+    }
+""".trimIndent() + "\n"
 
 // The portal Config.wtf already points at, else the install's region from .build.info. Runs while the launcher is
 // composed, before storage access may be granted: after a reinstall, files the old install left can't be read yet.
