@@ -1814,6 +1814,7 @@ private fun prepareLaunch(
     installBundledComponents(context, onStatus)
 
     check(File(gameRoot, BUILD_INFO).exists()) { "Missing $BUILD_INFO in $gameRoot. Copy it from your WoW install." }
+    BundledAddons.installAll(context, File(gameRoot, "$FLAVOR_DIR/Interface/AddOns"), onStatus)
     try {
         val cvars = launcherCvars(
             screenSize = screenSize,

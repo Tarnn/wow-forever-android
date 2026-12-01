@@ -354,6 +354,20 @@ Release builds are signed with `app/keystores/keystore.properties` when it exist
 - The Adreno 8xx driver comes from [arusiasotto/wow-forever-a840](https://github.com/arusiasotto/wow-forever-a840).
 - If you already have them, pass a folder instead: `tools/fetch_components.sh /path/to/components`.
 
+### Shipping add-ons inside your own build
+
+A build can carry add-ons with it, so a phone gets them without downloading anything:
+
+```bash
+tools/bundle_addons.py "/path/to/Interface/AddOns/SomeAddon" "/path/to/Interface/AddOns/AnotherAddon"
+./gradlew assembleModernRelease
+```
+
+- Each folder is zipped into the APK, and the app installs it into the game's `Interface/AddOns` at launch.
+- It's installed when it isn't there yet, and again after an app update. A copy you've updated yourself since, from the launcher, is left alone.
+- The bundles are git-ignored, so an add-on of your own never ends up in the repo. `tools/bundle_addons.py --none` removes them again.
+- Releases of this fork bundle none. If your build goes to anyone else, bundle only add-ons whose licenses let you share them.
+
 ### Publishing a release
 
 Building, signing and publishing `WoW-Forever.apk`, with or without GitHub Actions, is in [`RELEASING.md`](RELEASING.md).
