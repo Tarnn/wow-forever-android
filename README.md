@@ -25,6 +25,7 @@ The game is Blizzard's own **Windows ARM64** client, running on the phone itself
 - [Playing on a Fold](#playing-on-a-fold): touch controls, Fit, Restart to fit, tabletop mode, signing in
 - [The setup screen](#the-setup-screen)
 - [Heat, battery and smoothness](#heat-battery-and-smoothness)
+- [Playing on a PC too](#playing-on-a-pc-too): keeping add-on progress the same on both
 - [Updating the game](#updating-the-game), and what a patch can break
 - [Troubleshooting](#troubleshooting)
 - [Building from source](#building-from-source)
@@ -288,6 +289,25 @@ The Fold is thin, and WoW keeps its GPU busy. The app works with the phone's hea
   - Android's **battery game mode** caps the game at 30 FPS.
 - **Refresh rate:** with a heat, battery or background cap, the 120 Hz screen is allowed to drop to a matching refresh rate.
 - **Wi-Fi:** stays in low-latency mode while the game runs, for fewer lag spikes.
+
+---
+
+## Playing on a PC too
+
+Your characters, action bars and key bindings live on Blizzard's servers, so they're the same everywhere. An add-on's own progress isn't: each device keeps its copy in `WTF/.../SavedVariables`. A guide add-on that is on step 95 on your PC starts over on the phone, and the other way round.
+
+`tools/sync_addon_saves.py` brings both sides up to date from the PC, with the phone connected over adb (USB or wireless debugging):
+
+```bash
+python tools/sync_addon_saves.py --dry-run   # shows what it would do
+python tools/sync_addon_saves.py             # does it
+```
+
+- Close the game on both first. WoW writes these files when you log out, so the tool refuses to run while either is open.
+- For each save, the side that changed last wins, and the file it replaces is kept beside it as `<AddOn>.lua.before-sync`.
+- Only add-on saves are touched, and only for add-ons installed on both, in an account that has played on both. Settings, key bindings, macros and layouts are left alone.
+- `--to-phone` or `--to-pc` copies one way only. `--pc` points it at a game folder that isn't in the standard place.
+- It needs Python 3 and adb (Android's platform-tools) on the PC.
 
 ---
 
