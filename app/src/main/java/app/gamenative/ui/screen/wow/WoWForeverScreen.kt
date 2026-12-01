@@ -157,7 +157,6 @@ fun WoWForeverScreen(
     var screenFit by remember(isFoldable) { mutableStateOf(ScreenFit.current(context)) }
     var tabletopMode by remember { mutableStateOf(TabletopMode.enabled(context)) }
     var heatGuard by remember { mutableStateOf(HeatGuard.enabled(context)) }
-    var sharpUi by remember { mutableStateOf(SharpUi.enabled(context)) }
     var batterySaver by remember { mutableStateOf(BatterySaver.enabled(context)) }
     var showMoreOptions by remember { mutableStateOf(false) }
     var showResetUi by remember { mutableStateOf(false) }
@@ -287,7 +286,9 @@ fun WoWForeverScreen(
         launchJob = scope.launch {
             try {
                 val fit = fitOverride ?: screenFit
-                val sharp = if (sharpUi) sharpUiBudget(resolution, gpu.sharpUiLimit) else null
+                // Always, not an option: the larger window is what gives WoW's bars, bags and chat room on a Fold's
+                // inner screen at the UI scale the launcher sets (see defaultUiScale), and it sharpens text.
+                val sharp = sharpUiBudget(resolution, gpu.sharpUiLimit)
                 val screenSize = fitScreenSizeToWindow(context, (sharp?.window ?: resolution).size, fit)
                 screenFitHint(context, screenSize, fit)?.let(SnackbarManager::show)
                 // Pausing cancels this coroutine, but blocking file work inside withContext runs to its end, so a
@@ -1038,16 +1039,6 @@ fun WoWForeverScreen(
     }
 
     if (showMoreOptions) {
-        val adrenoNote = if (gpu.sharpUiLimit != RenderResolution.FULL_HD) {
-            " On ${gpu.label} it never goes above ${gpu.sharpUiLimit.label}: the bundled driver is known to crash at 1080p."
-        } else {
-            ""
-        }
-        val sharpUiNote = if (sharpUiBudget(resolution, gpu.sharpUiLimit) == null) {
-            " At ${resolution.label} it does nothing, since there's no larger size it may use."
-        } else {
-            ""
-        }
         MoreOptionsDialog(
             enabled = !isLaunching,
             options = buildList {
@@ -1060,18 +1051,6 @@ fun WoWForeverScreen(
                     ) {
                         HeatGuard.save(context, it)
                         heatGuard = it
-                    },
-                )
-                add(
-                    ToggleOption(
-                        title = "Sharp UI",
-                        description = "Sharper text and UI for a little more GPU time: the game window uses the next " +
-                            "larger resolution (720p to 900p, 900p to 1080p) while the 3D world renders at your " +
-                            "Resolution and is upscaled with FSR.$adrenoNote$sharpUiNote",
-                        checked = sharpUi,
-                    ) {
-                        SharpUi.save(context, it)
-                        sharpUi = it
                     },
                 )
                 add(
@@ -1410,22 +1389,6 @@ object HeatGuard {
 
     fun save(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_HEAT_GUARD, enabled).apply()
-    }
-}
-
-/**
- * Sharper text and UI for a little more GPU time: the game window is sized from the next larger resolution budget
- * while the 3D world renders at the chosen one and FSR 1 upscales it (see [sharpUiBudget]). On by default: the larger
- * window is also what gives WoW's action bars, bags and chat room at the UI scale the launcher sets on a Fold's inner
- * screen (see [defaultUiScale]).
- */
-object SharpUi {
-    private const val KEY_SHARP_UI = "sharp_ui"
-
-    fun enabled(context: Context): Boolean = prefs(context).getBoolean(KEY_SHARP_UI, true)
-
-    fun save(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_SHARP_UI, enabled).apply()
     }
 }
 

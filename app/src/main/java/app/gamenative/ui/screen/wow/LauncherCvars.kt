@@ -118,9 +118,10 @@ private const val NEAR_SQUARE_UI_SCALE = 0.64
 internal data class SharpUiBudget(val window: RenderResolution, val renderScale: String)
 
 /**
- * With Sharp UI, the game window is sized from the next larger budget than [chosen] (720p to 900p, 900p to 1080p), so
- * text and the UI are drawn with more pixels. RenderScale keeps the 3D world at [chosen]'s height, and FSR 1 upscales
- * it to the window. Null when there's no larger budget up to [limit], which leaves Sharp UI nothing to do.
+ * Sharp UI, which is always on: the game window is sized from the next larger budget than [chosen] (720p to 900p,
+ * 900p to 1080p), so text and the UI are drawn with more pixels and the interface has more room. RenderScale keeps the
+ * 3D world at [chosen]'s height, and FSR 1 upscales it to the window. Null when there's no larger budget up to
+ * [limit]: the window is then [chosen]'s own size.
  */
 internal fun sharpUiBudget(chosen: RenderResolution, limit: RenderResolution): SharpUiBudget? {
     val window = RenderResolution.entries.getOrNull(chosen.ordinal + 1)?.takeIf { it.ordinal <= limit.ordinal } ?: return null
@@ -128,7 +129,7 @@ internal fun sharpUiBudget(chosen: RenderResolution, limit: RenderResolution): S
 }
 
 /**
- * The launcher's CVars for one launch: Sharp UI's [sharpUiRenderScale] (null while it's off or has nothing to do), the
+ * The launcher's CVars for one launch: Sharp UI's [sharpUiRenderScale] (null when there's no larger window for it), the
  * Battery saver preset, the [screenshotQuality] picked in the Storage panel (null to leave it) and the UI scale for
  * [screenSize]. [written] is the record from the last launch.
  */
@@ -162,7 +163,8 @@ private const val MIN_UI_SCALE = 0.64
 // ResampleQuality "3" is AMD FidelityFX Super Resolution 1.0, which upscales the 3D world without blurring it much.
 private const val FSR_1 = "3"
 
-// Sharp UI turned off: back to the handheld defaults the launcher writes on first boot (CONFIG_DEFAULTS).
+// No larger window for Sharp UI at this resolution: back to the defaults the launcher writes on first boot
+// (CONFIG_DEFAULTS), where they're still the values Sharp UI wrote for another resolution.
 private val SHARP_UI_OFF = mapOf("RenderScale" to "1", "ResampleQuality" to "0")
 
 // 30 FPS roughly halves the GPU's work, and 32 sound channels mixed at the phone's own 48 kHz save the CPU mixing and
